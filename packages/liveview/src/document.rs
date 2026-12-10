@@ -94,7 +94,8 @@ impl Document for LiveviewDocument {
     fn set_title(&self, title: String) {
         let myself = self.clone();
         queue_effect(move || {
-            myself.eval(format!("document.title = {title:?};"));
+            let title = serde_json::to_string(&title).expect("strings serialize to JSON");
+            myself.eval(format!("document.title = {title};"));
         });
     }
 

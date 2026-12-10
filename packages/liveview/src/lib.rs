@@ -136,6 +136,12 @@ pub fn interpreter_glue(url_or_path: &str) -> String {
 
     let handle_edits = handle_edits_code();
 
+    // The literal sits inside an HTML `<script>`, so `<` is escaped too: a `</script>` in the
+    // URL would otherwise end the element.
+    let url_or_path = serde_json::to_string(url_or_path)
+        .expect("strings serialize to JSON")
+        .replace('<', "\\u003c");
+
     format!(
         r#"
 <script>
@@ -143,9 +149,28 @@ pub fn interpreter_glue(url_or_path: &str) -> String {
       {get_ws_url}
     }}
 
-    var WS_ADDR = __dioxusGetWsUrl("{url_or_path}");
+    var WS_ADDR = __dioxusGetWsUrl({url_or_path});
     {handle_edits}
 </script>
     "#
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn interpreter_glue_quotes_the_url() {
+        const URL: &str = r#"/ws"</script><script>alert(1)//"#;
+        let glue = interpreter_glue(URL);
+
+        let literal = glue
+            .lines()
+            .find_map(|line| line.trim().strip_prefix("var WS_ADDR = __dioxusGetWsUrl("))
+            .and_then(|line| line.strip_suffix(");"))
+            .expect("glue passes the url to __dioxusGetWsUrl");
+        assert!(!literal.contains('<'));
+        assert_eq!(serde_json::from_str::<String>(literal).unwrap(), URL);
+    }
 }

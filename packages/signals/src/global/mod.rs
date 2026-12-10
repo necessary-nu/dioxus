@@ -1,6 +1,7 @@
 use dioxus_vdom::{Runtime, ScopeId, Subscribers};
 use generational_box::BorrowResult;
-use std::{any::Any, cell::RefCell, collections::HashMap, ops::Deref, panic::Location, rc::Rc};
+use rustc_hash::FxHashMap;
+use std::{any::Any, cell::RefCell, ops::Deref, panic::Location, rc::Rc};
 
 mod memo;
 pub use memo::*;
@@ -217,7 +218,7 @@ where
 /// The context for global signals
 #[derive(Clone, Default)]
 pub struct GlobalLazyContext {
-    map: Rc<RefCell<HashMap<GlobalKey<'static>, Box<dyn Any>>>>,
+    map: Rc<RefCell<FxHashMap<GlobalKey<'static>, Box<dyn Any>>>>,
 }
 
 /// A key used to identify a signal in the global signal context

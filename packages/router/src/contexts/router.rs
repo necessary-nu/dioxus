@@ -1,5 +1,5 @@
+use rustc_hash::FxHashSet;
 use std::{
-    collections::HashSet,
     error::Error,
     fmt::Display,
     sync::{Arc, Mutex},
@@ -70,7 +70,7 @@ pub(crate) type AnyRoutingCallback = Arc<dyn Fn(RouterContext) -> Option<Navigat
 struct RouterContextInner {
     unresolved_error: Option<ExternalNavigationFailure>,
 
-    subscribers: Arc<Mutex<HashSet<ReactiveContext>>>,
+    subscribers: Arc<Mutex<FxHashSet<ReactiveContext>>>,
     routing_callback: Option<AnyRoutingCallback>,
 
     failure_external_navigation: fn() -> Element,
@@ -124,7 +124,7 @@ pub struct RouterContext {
 
 impl RouterContext {
     pub(crate) fn new<R: Routable + 'static>(cfg: RouterConfig<R>) -> Self {
-        let subscribers = Arc::new(Mutex::new(HashSet::new()));
+        let subscribers = Arc::new(Mutex::new(FxHashSet::default()));
         let mapping = consume_child_route_mapping();
 
         let myself = RouterContextInner {

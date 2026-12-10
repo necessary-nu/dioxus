@@ -1,6 +1,7 @@
 #![doc = include_str!("../../docs/head.md")]
 
-use std::{cell::RefCell, collections::HashSet, rc::Rc};
+use rustc_hash::FxHashSet;
+use std::{cell::RefCell, rc::Rc};
 
 use dioxus_html::extensions::*;
 use dioxus_vdom::{Attribute, DynamicNode, Element, RenderError, Runtime, ScopeId, VNodeChild};
@@ -162,7 +163,7 @@ fn get_or_insert_root_context<T: Default + Clone + 'static>() -> T {
 }
 
 #[derive(Default, Clone)]
-struct DeduplicationContext(Rc<RefCell<HashSet<String>>>);
+struct DeduplicationContext(Rc<RefCell<FxHashSet<String>>>);
 
 impl DeduplicationContext {
     fn should_insert(&self, href: &str) -> bool {

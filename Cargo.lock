@@ -3477,6 +3477,7 @@ dependencies = [
  "futures-util",
  "generational-box",
  "lazy-js-bundle",
+ "rustc-hash 2.1.4",
  "serde",
  "serde_json",
  "tracing",
@@ -3971,6 +3972,7 @@ dependencies = [
  "dioxus-vdom-macro",
  "dx-env",
  "percent-encoding",
+ "rustc-hash 2.1.4",
  "rustversion",
  "serde",
  "tokio",
@@ -4142,6 +4144,7 @@ dependencies = [
  "dioxus-stores-visibility-helper",
  "dioxus-vdom",
  "generational-box",
+ "rustc-hash 2.1.4",
  "trybuild",
 ]
 

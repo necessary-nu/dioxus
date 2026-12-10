@@ -1,17 +1,17 @@
 use dioxus_signals::{CopyValue, ReadableExt, SyncStorage, Writable, WritableExt};
 use dioxus_vdom::{ReactiveContext, SubscriberList, Subscribers};
-use std::collections::HashSet;
+use rustc_hash::{FxHashMap, FxHashSet};
 use std::fmt::Debug;
 use std::hash::BuildHasher;
 use std::ops::BitOrAssign;
-use std::{collections::HashMap, hash::Hash, ops::Deref, sync::Arc};
+use std::{hash::Hash, ops::Deref, sync::Arc};
 
 /// A single node in the [`StoreSubscriptions`] tree. Each path is a specific view into the store
 /// and can be subscribed to and marked dirty separately.
 #[derive(Clone, Default)]
 pub(crate) struct SelectorNode {
-    subscribers: HashMap<ReactiveContext, SubscriptionDepth>,
-    root: HashMap<PathKey, SelectorNode>,
+    subscribers: FxHashMap<ReactiveContext, SubscriptionDepth>,
+    root: FxHashMap<PathKey, SelectorNode>,
 }
 
 impl SelectorNode {
@@ -113,13 +113,13 @@ impl SelectorNode {
 
     // ReactiveContext uses stable pointer/id-based Eq+Hash, so it is safe as a map key here.
     #[allow(clippy::mutable_key_type)]
-    fn take_subscribers(&mut self) -> HashMap<ReactiveContext, SubscriptionDepth> {
+    fn take_subscribers(&mut self) -> FxHashMap<ReactiveContext, SubscriptionDepth> {
         std::mem::take(&mut self.subscribers)
     }
 
     // ReactiveContext uses stable pointer/id-based Eq+Hash, so it is safe as a map key here.
     #[allow(clippy::mutable_key_type)]
-    fn restore_subscribers(&mut self, subscribers: HashMap<ReactiveContext, SubscriptionDepth>) {
+    fn restore_subscribers(&mut self, subscribers: FxHashMap<ReactiveContext, SubscriptionDepth>) {
         self.subscribers.extend(subscribers);
     }
 }
@@ -432,7 +432,7 @@ impl SubscriberList for StoreSubscribers {
         };
         // ReactiveContext uses stable pointer/id-based Eq+Hash, so it is safe in this set.
         #[allow(clippy::mutable_key_type)]
-        let mut seen = HashSet::new();
+        let mut seen = FxHashSet::default();
         for prefix in self.visible_prefixes() {
             let Some(node) = read.root.get(prefix) else {
                 continue;

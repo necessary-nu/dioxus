@@ -1,6 +1,6 @@
 use crate::{ScopeId, Template, scheduler::ScopeOrder, virtual_dom::VirtualDom};
+use rustc_hash::FxHashMap;
 use slab::Slab;
-use std::collections::HashMap;
 use std::num::NonZeroUsize;
 
 /// An Element's unique identifier.
@@ -105,7 +105,7 @@ pub(crate) enum MountedDynamicNodeSlot {
 #[derive(Debug)]
 pub(crate) struct RenderTargetState {
     pub(crate) elements: Slab<Option<MountId>>,
-    pub(crate) template_roots: HashMap<(Template, usize), MountedElementId>,
+    pub(crate) template_roots: FxHashMap<(Template, usize), MountedElementId>,
 }
 
 impl RenderTargetState {
@@ -116,7 +116,7 @@ impl RenderTargetState {
 
         Self {
             elements,
-            template_roots: HashMap::new(),
+            template_roots: FxHashMap::default(),
         }
     }
 }

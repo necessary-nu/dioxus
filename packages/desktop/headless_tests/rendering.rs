@@ -16,17 +16,9 @@ fn use_inner_html(id: &'static str) -> Option<String> {
         spawn(async move {
             tokio::time::sleep(std::time::Duration::from_millis(500)).await;
 
-            let res = document::eval(&format!(
-                r#"let element = document.getElementById('{id}');
-                return element.innerHTML"#
-            ))
-            .await
-            .unwrap();
-
-            if let Some(html) = res.as_str() {
-                println!("html: {html}");
-                value.set(Some(html.to_string()));
-            }
+            let html = utils::inner_html(id).await.unwrap();
+            println!("html: {html}");
+            value.set(Some(html));
         });
     });
 

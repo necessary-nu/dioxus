@@ -85,15 +85,7 @@ fn test_mounted() -> Element {
 }
 
 fn test_button() -> Element {
-    utils::mock_event(
-        "button",
-        r#"new MouseEvent("click", {
-            view: window,
-            bubbles: true,
-            cancelable: true,
-            button: 0,
-        })"#,
-    );
+    utils::mock_event("button");
 
     rsx! {
         button {
@@ -113,15 +105,7 @@ fn test_button() -> Element {
 }
 
 fn test_mouse_move_div() -> Element {
-    utils::mock_event(
-        "mouse_move_div",
-        r#"new MouseEvent("mousemove", {
-        view: window,
-        bubbles: true,
-        cancelable: true,
-        buttons: 2,
-        })"#,
-    );
+    utils::mock_event("mouse_move_div");
 
     rsx! {
         div {
@@ -142,16 +126,7 @@ fn test_mouse_move_div() -> Element {
 }
 
 fn test_mouse_click_div() -> Element {
-    utils::mock_event(
-        "mouse_click_div",
-        r#"new MouseEvent("click", {
-        view: window,
-        bubbles: true,
-        cancelable: true,
-        buttons: 2,
-        button: 2,
-        })"#,
-    );
+    utils::mock_event("mouse_click_div");
 
     rsx! {
         div {
@@ -176,16 +151,7 @@ fn test_mouse_click_div() -> Element {
 }
 
 fn test_mouse_dblclick_div() -> Element {
-    utils::mock_event(
-        "mouse_dblclick_div",
-        r#"new MouseEvent("dblclick", {
-            view: window,
-            bubbles: true,
-            cancelable: true,
-            buttons: 1|2,
-            button: 2,
-        })"#,
-    );
+    utils::mock_event("mouse_dblclick_div");
 
     rsx! {
         div {
@@ -216,16 +182,7 @@ fn test_mouse_dblclick_div() -> Element {
 }
 
 fn test_mouse_down_div() -> Element {
-    utils::mock_event(
-        "mouse_down_div",
-        r#"new MouseEvent("mousedown", {
-            view: window,
-            bubbles: true,
-            cancelable: true,
-            buttons: 2,
-            button: 2,
-        })"#,
-    );
+    utils::mock_event("mouse_down_div");
 
     rsx! {
         div {
@@ -250,16 +207,7 @@ fn test_mouse_down_div() -> Element {
 }
 
 fn test_mouse_up_div() -> Element {
-    utils::mock_event(
-        "mouse_up_div",
-        r#"new MouseEvent("mouseup", {
-            view: window,
-            bubbles: true,
-            cancelable: true,
-            buttons: 0,
-            button: 0,
-        })"#,
-    );
+    utils::mock_event("mouse_up_div");
 
     rsx! {
         div {
@@ -279,17 +227,7 @@ fn test_mouse_up_div() -> Element {
 }
 
 fn test_mouse_scroll_div() -> Element {
-    utils::mock_event(
-        "wheel_div",
-        r#"new WheelEvent("wheel", {
-            view: window,
-            deltaX: 1.0,
-            deltaY: 2.0,
-            deltaZ: 3.0,
-            deltaMode: 0x00,
-            bubbles: true,
-        })"#,
-    );
+    utils::mock_event("wheel_div");
 
     rsx! {
         div {
@@ -310,7 +248,7 @@ fn test_mouse_scroll_div() -> Element {
 }
 
 fn test_scroll_does_not_bubble() -> Element {
-    utils::mock_event("scroll_child", r#"new Event("scroll", { bubbles: false })"#);
+    utils::mock_event("scroll_child");
 
     rsx! {
         div {
@@ -337,26 +275,7 @@ fn test_scroll_does_not_bubble() -> Element {
 }
 
 fn test_key_down_div() -> Element {
-    utils::mock_event(
-        "key_down_div",
-        r#"new KeyboardEvent("keydown", {
-        key: "a",
-        code: "KeyA",
-        location: 0,
-        repeat: true,
-        keyCode: 65,
-        charCode: 97,
-        char: "a",
-        charCode: 0,
-        altKey: false,
-        ctrlKey: false,
-        metaKey: false,
-        shiftKey: false,
-        isComposing: true,
-        which: 65,
-        bubbles: true,
-        })"#,
-    );
+    utils::mock_event("key_down_div");
     rsx! {
         input {
             id: "key_down_div",
@@ -374,26 +293,7 @@ fn test_key_down_div() -> Element {
     }
 }
 fn test_key_up_div() -> Element {
-    utils::mock_event(
-        "key_up_div",
-        r#"new KeyboardEvent("keyup", {
-        key: "a",
-        code: "KeyA",
-        location: 0,
-        repeat: false,
-        keyCode: 65,
-        charCode: 97,
-        char: "a",
-        charCode: 0,
-        altKey: false,
-        ctrlKey: false,
-        metaKey: false,
-        shiftKey: false,
-        isComposing: false,
-        which: 65,
-        bubbles: true,
-        })"#,
-    );
+    utils::mock_event("key_up_div");
 
     rsx! {
         input {
@@ -412,26 +312,7 @@ fn test_key_up_div() -> Element {
     }
 }
 fn test_key_press_div() -> Element {
-    utils::mock_event(
-        "key_press_div",
-        r#"new KeyboardEvent("keypress", {
-        key: "a",
-        code: "KeyA",
-        location: 0,
-        repeat: false,
-        keyCode: 65,
-        charCode: 97,
-        char: "a",
-        charCode: 0,
-        altKey: false,
-        ctrlKey: false,
-        metaKey: false,
-        shiftKey: false,
-        isComposing: false,
-        which: 65,
-        bubbles: true,
-        })"#,
-    );
+    utils::mock_event("key_press_div");
     rsx! {
         input {
             id: "key_press_div",
@@ -450,10 +331,7 @@ fn test_key_press_div() -> Element {
 }
 
 fn test_focus_in_div() -> Element {
-    utils::mock_event(
-        "focus_in_div",
-        r#"new FocusEvent("focusin", {bubbles: true})"#,
-    );
+    utils::mock_event("focus_in_div");
 
     rsx! {
         input {
@@ -467,10 +345,7 @@ fn test_focus_in_div() -> Element {
 }
 
 fn test_focus_out_div() -> Element {
-    utils::mock_event(
-        "focus_out_div",
-        r#"new FocusEvent("focusout",{bubbles: true})"#,
-    );
+    utils::mock_event("focus_out_div");
     rsx! {
         input {
             id: "focus_out_div",
@@ -485,11 +360,7 @@ fn test_focus_out_div() -> Element {
 fn test_form_input() -> Element {
     let mut values = use_signal(Vec::new);
 
-    utils::mock_event_with_extra(
-        "form-username",
-        r#"new Event("input", { bubbles: true, cancelable: true, composed: true })"#,
-        r#"element.value = "hello";"#,
-    );
+    utils::mock_event("form-username");
 
     let set_username = move |ev: FormEvent| {
         values.set(ev.values());
@@ -542,11 +413,7 @@ fn test_form_input() -> Element {
 fn test_form_submit() -> Element {
     let mut values = use_signal(Vec::new);
 
-    utils::mock_event_with_extra(
-        "form-submitter",
-        r#"new Event("submit", { bubbles: true, cancelable: true, composed: true })"#,
-        r#"element.submit();"#,
-    );
+    utils::mock_event("form-submitter");
 
     let set_values = move |ev: FormEvent| {
         values.set(ev.values());
@@ -585,15 +452,7 @@ fn test_form_submit() -> Element {
 }
 
 fn test_select_multiple_options() -> Element {
-    utils::mock_event_with_extra(
-        "select-many",
-        r#"new Event("input", { bubbles: true, cancelable: true, composed: true })"#,
-        r#"
-            document.getElementById('usa').selected = true;
-            document.getElementById('canada').selected = true;
-            document.getElementById('mexico').selected = false;
-        "#,
-    );
+    utils::mock_event("select-many");
 
     rsx! {
         select {
@@ -615,17 +474,7 @@ fn test_select_multiple_options() -> Element {
 
 fn test_unicode() -> Element {
     // emulate an oninput event with a unicode character
-    utils::mock_event_with_extra(
-        "unicode",
-        r#"new InputEvent("input", {
-            inputType: 'insertText',
-            bubbles: true,
-            cancelable: true,
-        })"#,
-        r#"
-            element.value = "🦀";
-        "#,
-    );
+    utils::mock_event("unicode");
 
     rsx! {
         input {
@@ -642,19 +491,7 @@ fn test_unicode() -> Element {
 fn test_before_input() -> Element {
     // Set the element's value *before* dispatching so the handler observes the
     // pre-change value (semantically what `beforeinput` exposes).
-    utils::mock_event_with_extra(
-        "before_input",
-        r#"new InputEvent("beforeinput", {
-            inputType: 'insertText',
-            data: 'x',
-            bubbles: true,
-            cancelable: true,
-            isComposing: false,
-        })"#,
-        r#"
-            element.value = "hello";
-        "#,
-    );
+    utils::mock_event("before_input");
 
     rsx! {
         input {
@@ -672,16 +509,7 @@ fn test_before_input() -> Element {
 }
 
 fn test_before_input_composing() -> Element {
-    utils::mock_event(
-        "before_input_composing",
-        r#"new InputEvent("beforeinput", {
-            inputType: 'insertCompositionText',
-            data: 'あ',
-            bubbles: true,
-            cancelable: true,
-            isComposing: true,
-        })"#,
-    );
+    utils::mock_event("before_input_composing");
 
     rsx! {
         input {
@@ -699,19 +527,7 @@ fn test_before_input_composing() -> Element {
 fn test_before_input_contenteditable() -> Element {
     // Contenteditable elements have no `value` property; the JS serializer should
     // fall back to `textContent` so desktop matches the wasm renderer.
-    utils::mock_event_with_extra(
-        "before_input_contenteditable",
-        r#"new InputEvent("beforeinput", {
-            inputType: 'insertText',
-            data: 'z',
-            bubbles: true,
-            cancelable: true,
-            isComposing: false,
-        })"#,
-        r#"
-            element.textContent = "draft";
-        "#,
-    );
+    utils::mock_event("before_input_contenteditable");
 
     rsx! {
         div {
@@ -728,18 +544,7 @@ fn test_before_input_contenteditable() -> Element {
 }
 
 fn test_paste() -> Element {
-    utils::mock_event(
-        "paste",
-        r#"(() => {
-            let data = new DataTransfer();
-            data.setData("text/plain", "pasted text");
-            return new ClipboardEvent("paste", {
-                clipboardData: data,
-                bubbles: true,
-                cancelable: true,
-            });
-        })()"#,
-    );
+    utils::mock_event("paste");
 
     rsx! {
         input {

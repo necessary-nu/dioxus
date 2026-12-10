@@ -1,6 +1,5 @@
 use dioxus::prelude::*;
 use dioxus_desktop::DesktopContext;
-use dioxus_document::eval;
 
 #[path = "./utils.rs"]
 mod utils;
@@ -11,22 +10,7 @@ fn main() {
 }
 
 async fn inner_html(count: usize) -> String {
-    let html = document::eval(&format!(
-        r#"// Wait until the element is available
-            return await new Promise((resolve) => {{
-                const interval = setInterval(() => {{
-                    const element = document.getElementById('div-{count}');
-                    if (element) {{
-                        resolve(element.innerHTML);
-                        clearInterval(interval);
-                    }}
-                }}, 100);
-            }});"#
-    ))
-    .join::<String>()
-    .await
-    .unwrap();
-
+    let html = utils::inner_html(&format!("div-{count}")).await.unwrap();
     println!("html: {html}");
     html
 }
@@ -48,30 +32,12 @@ fn check_html_renders() -> Element {
             // Make sure the html contains count is {signal}
             assert!(raw_html.contains(&format!("count is {}", signal)));
             tokio::time::sleep(std::time::Duration::from_millis(100)).await;
-            eval(
-                r#"let button = document.querySelector('#increment');
-                    button.dispatchEvent(new MouseEvent('click', {
-                        view: window,
-                        bubbles: true,
-                        cancelable: true,
-                        buttons: 2,
-                        button: 2,
-                    }));"#,
-            );
+            utils::dispatch("increment").await.unwrap();
 
             // If the signal is even, also submit the form. This should not effect the count because the navigation is blocked
             if signal % 2 == 0 {
                 tokio::time::sleep(std::time::Duration::from_millis(100)).await;
-                eval(
-                    r#"let form = document.getElementById('form-submit');
-                        form.dispatchEvent(new Event('click', {
-                            view: window,
-                            bubbles: true,
-                            cancelable: true,
-                            buttons: 2,
-                            button: 2,
-                        }));"#,
-                );
+                utils::dispatch("form-submit").await.unwrap();
             }
         });
     });

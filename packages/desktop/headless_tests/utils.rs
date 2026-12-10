@@ -27,11 +27,16 @@ pub fn check_app_exits(app: fn() -> Element) {
 
 pub static EXPECTED_EVENTS: GlobalSignal<usize> = Signal::global(|| 0);
 
-pub fn mock_event(id: &'static str, value: &'static str) {
-    mock_event_with_extra(id, value, "");
+#[dioxus::js(module = "/headless_tests/events.js")]
+extern "C" {
+    /// Dispatch the event `events.js` defines for the element with this id.
+    pub async fn dispatch(id: &str) -> Result<(), JsError>;
+    /// The innerHTML of the element with this id, once it exists.
+    #[js(name = "innerHtml")]
+    pub async fn inner_html(id: &str) -> Result<String, JsError>;
 }
 
-pub fn mock_event_with_extra(id: &'static str, value: &'static str, extra: &'static str) {
+pub fn mock_event(id: &'static str) {
     use_hook(move || {
         EXPECTED_EVENTS.with_mut(|x| *x += 1);
 
@@ -41,16 +46,7 @@ pub fn mock_event_with_extra(id: &'static str, value: &'static str, extra: &'sta
             // we should really be running this check when mounted
             tokio::time::sleep(std::time::Duration::from_millis(10000)).await;
 
-            let js = format!(
-                r#"
-                let event = {value};
-                let element = document.getElementById('{id}');
-                {extra}
-                element.dispatchEvent(event);
-                "#
-            );
-
-            document::eval(&js).await.unwrap();
+            dispatch(id).await.unwrap();
         });
     })
 }

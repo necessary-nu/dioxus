@@ -143,11 +143,6 @@ path = "headless_tests/forms.rs"
 harness = false
 
 [[test]]
-name = "check_eval"
-path = "headless_tests/eval.rs"
-harness = false
-
-[[test]]
 name = "check_bindings"
 path = "headless_tests/bindings.rs"
 harness = false

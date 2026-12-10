@@ -137,6 +137,30 @@ fn href_external() {
 }
 
 #[test]
+fn href_external_script_scheme() {
+    #[derive(Routable, Clone)]
+    enum Route {
+        #[route("/")]
+        Root {},
+    }
+
+    #[component]
+    fn Root() -> Element {
+        rsx! {
+            Link {
+                to: " JaVa\tScRiPt:alert(1)",
+                "Link"
+            }
+        }
+    }
+
+    assert_eq!(
+        prepare::<Route>(),
+        r#"<h1>App</h1><a rel="noopener noreferrer">Link</a>"#
+    );
+}
+
+#[test]
 fn with_class() {
     #[derive(Routable, Clone)]
     enum Route {

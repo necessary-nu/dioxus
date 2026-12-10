@@ -5,7 +5,7 @@ use std::{
     sync::{Arc, Mutex},
 };
 
-use dioxus_history::history;
+use dioxus_history::{history, is_safe_external_url};
 use dioxus_signals::{CopyValue, ReadableExt, Signal, WritableExt};
 use dioxus_vdom::{Element, ReactiveContext, ScopeId, provide_context};
 
@@ -94,7 +94,15 @@ impl RouterContextInner {
     }
 
     fn external(&mut self, external: String) -> Option<ExternalNavigationFailure> {
-        match history().external(external.clone()) {
+        let navigated = if is_safe_external_url(&external) {
+            history().external(external.clone())
+        } else {
+            tracing::warn!(
+                "Refusing to navigate to {external:?}: external navigation only allows relative, http, https, mailto and tel URLs"
+            );
+            false
+        };
+        match navigated {
             true => None,
             false => {
                 let failure = ExternalNavigationFailure(external);

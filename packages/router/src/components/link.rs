@@ -2,6 +2,7 @@
 
 use std::fmt::Debug;
 
+use dioxus_history::is_safe_external_url;
 use dioxus_html::{
     self as dioxus_html, ModifiersInteraction, MountedEvent, MouseEvent, PointerInteraction,
     elements::{prelude::*, *},
@@ -10,7 +11,7 @@ use dioxus_html::{
 use dioxus_vdom::{Attribute, Element, EventHandler, VNode};
 use dioxus_vdom_macro::{Props, rsx};
 
-use tracing::error;
+use tracing::{error, warn};
 
 use crate::navigation::NavigationTarget;
 use crate::utils::use_router_internal::use_router_internal;
@@ -89,6 +90,9 @@ impl Debug for LinkProps {
 /// # External targets
 /// When the [`Link`]s target is an [`NavigationTarget::External`] target, that is used as the `href` directly. This
 /// means that a [`Link`] can always navigate to an [`NavigationTarget::External`] target, even if the [`dioxus_history::History`] does not support it.
+///
+/// An external target that [`dioxus_history::is_safe_external_url`] rejects, such as a `javascript:` URL, is
+/// rendered without an `href`, so the link does nothing.
 ///
 /// # Panic
 /// - When the [`Link`] is not nested within a [`super::Router`], but
@@ -170,8 +174,15 @@ pub fn Link(props: LinkProps) -> Element {
     };
     // Add the history's prefix to internal hrefs for use in the rsx
     let full_href = match &to {
-        NavigationTarget::Internal(url) => router.prefix().unwrap_or_default() + url,
-        NavigationTarget::External(route) => route.clone(),
+        NavigationTarget::Internal(url) => Some(router.prefix().unwrap_or_default() + url),
+        // The browser follows an `href` by itself, so an unsafe one must not be rendered at all
+        NavigationTarget::External(route) if !is_safe_external_url(route) => {
+            warn!(
+                "`Link` to {route:?} rendered without an href: external links only allow relative, http, https, mailto and tel URLs"
+            );
+            None
+        }
+        NavigationTarget::External(route) => Some(route.clone()),
     };
 
     let mut class_ = String::new();

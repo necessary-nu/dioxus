@@ -114,7 +114,7 @@ devtools = [
   "dep:gloo-timers",
   "dep:dioxus-devtools",
 ]
-document = ["dep:serde-wasm-bindgen", "dep:serde_json", "dep:serde"]
+document = ["dep:serde-wasm-bindgen", "dep:serde_json", "dep:serde", "web-sys/Location"]
 
 [dev-dependencies]
 dioxus = { path = "../dioxus", default-features = true }

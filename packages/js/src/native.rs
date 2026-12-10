@@ -6,22 +6,22 @@ use serde::{Serialize, de::DeserializeOwned};
 use serde_json::Value;
 
 use crate::{
-    JsError, JsHandle, JsReceiver, JsSender,
+    JsCallError, JsHandle, JsReceiver, JsSender,
     bridge::{CallReply, JsBridge, JsModule, PageOp, WireArg, element_id},
     channel::{SinkEvent, SinkShared},
 };
 
 pub(crate) type Wire = Value;
 
-pub(crate) fn to_wire<T: Serialize + ?Sized>(value: &T) -> Result<Wire, JsError> {
-    serde_json::to_value(value).map_err(|err| JsError::Conversion(err.to_string()))
+pub(crate) fn to_wire<T: Serialize + ?Sized>(value: &T) -> Result<Wire, JsCallError> {
+    serde_json::to_value(value).map_err(|err| JsCallError::Conversion(err.to_string()))
 }
 
 /// One argument of a binding call, converted once the call knows its page.
 pub struct Arg(ArgKind);
 
 enum ArgKind {
-    Value(Result<Value, JsError>),
+    Value(Result<Value, JsCallError>),
     Element(Option<usize>),
     Bind(Box<dyn FnOnce(&JsBridge) -> WireArg>),
 }
@@ -92,15 +92,15 @@ pub async fn call(
     module: &'static JsModule,
     export: &'static str,
     args: Vec<Arg>,
-) -> Result<Reply, JsError> {
-    let bridge = JsBridge::current().ok_or(JsError::Unsupported)?;
+) -> Result<Reply, JsCallError> {
+    let bridge = JsBridge::current().ok_or(JsCallError::Unsupported)?;
     let mut wire = Vec::with_capacity(args.len());
     for Arg(arg) in args {
         wire.push(match arg {
             ArgKind::Value(value) => WireArg::Value(value?),
             ArgKind::Element(Some(id)) => WireArg::Element(id),
             ArgKind::Element(None) => {
-                return Err(JsError::Conversion(
+                return Err(JsCallError::Conversion(
                     "the MountedData does not belong to this page".to_string(),
                 ));
             }
@@ -117,20 +117,19 @@ pub async fn call(
         })
         .await?;
     let reply =
-        serde_json::from_value(reply).map_err(|err| JsError::Conversion(err.to_string()))?;
+        serde_json::from_value(reply).map_err(|err| JsCallError::Conversion(err.to_string()))?;
     Ok(Reply { bridge, reply })
 }
 
 impl Reply {
     /// The answer as a `T`.
-    pub fn value<T: DeserializeOwned>(self) -> Result<T, JsError> {
+    pub fn value<T: DeserializeOwned>(self) -> Result<T, JsCallError> {
         match self.reply {
-            CallReply::Value(value) => {
-                serde_json::from_value(value).map_err(|err| JsError::Conversion(err.to_string()))
-            }
+            CallReply::Value(value) => serde_json::from_value(value)
+                .map_err(|err| JsCallError::Conversion(err.to_string())),
             CallReply::Handle(handle) => {
                 drop(self.handle_for(handle));
-                Err(JsError::Conversion(
+                Err(JsCallError::Conversion(
                     "the binding returned a function where Rust expected a value".to_string(),
                 ))
             }
@@ -138,7 +137,7 @@ impl Reply {
     }
 
     /// Ignore the answer. A function the binding returned is disposed right away.
-    pub fn unit(self) -> Result<(), JsError> {
+    pub fn unit(self) -> Result<(), JsCallError> {
         if let CallReply::Handle(handle) = self.reply {
             drop(self.handle_for(handle));
         }
@@ -146,10 +145,10 @@ impl Reply {
     }
 
     /// The function the binding returned, as a handle that disposes it when dropped.
-    pub fn handle(self) -> Result<JsHandle, JsError> {
+    pub fn handle(self) -> Result<JsHandle, JsCallError> {
         match self.reply {
             CallReply::Handle(handle) => Ok(self.handle_for(handle)),
-            CallReply::Value(_) => Err(JsError::Conversion(
+            CallReply::Value(_) => Err(JsCallError::Conversion(
                 "a binding returning JsHandle must return a function".to_string(),
             )),
         }

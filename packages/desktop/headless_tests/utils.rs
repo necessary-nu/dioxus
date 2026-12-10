@@ -30,10 +30,10 @@ pub static EXPECTED_EVENTS: GlobalSignal<usize> = Signal::global(|| 0);
 #[dioxus::js(module = "/headless_tests/events.js")]
 extern "C" {
     /// Dispatch the event `events.js` defines for the element with this id.
-    pub async fn dispatch(id: &str) -> Result<(), JsError>;
+    pub async fn dispatch(id: &str) -> Result<(), JsCallError>;
     /// The innerHTML of the element with this id, once it exists.
     #[js(name = "innerHtml")]
-    pub async fn inner_html(id: &str) -> Result<String, JsError>;
+    pub async fn inner_html(id: &str) -> Result<String, JsCallError>;
 }
 
 pub fn mock_event(id: &'static str) {

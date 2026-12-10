@@ -6,7 +6,7 @@ mod error;
 mod handle;
 
 pub use channel::{JsReceiver, JsSender, JsSink, JsStream};
-pub use error::JsError;
+pub use error::JsCallError;
 pub use handle::JsHandle;
 
 #[cfg(not(target_arch = "wasm32"))]

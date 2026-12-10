@@ -15,24 +15,24 @@ extern "C" {
         values: JsReceiver<i32>,
         doubled: JsSender<i32>,
         count: u32,
-    ) -> Result<(), JsError>;
+    ) -> Result<(), JsCallError>;
     #[js(name = "tagName")]
-    async fn tag_name(element: &MountedData) -> Result<String, JsError>;
+    async fn tag_name(element: &MountedData) -> Result<String, JsCallError>;
     #[js(name = "metaContent")]
-    async fn meta_content(name: &str) -> Result<Option<String>, JsError>;
+    async fn meta_content(name: &str) -> Result<Option<String>, JsCallError>;
 }
 
 #[dioxus::js("() => [1, 2, 3]")]
-async fn list() -> Result<Vec<i32>, JsError>;
+async fn list() -> Result<Vec<i32>, JsCallError>;
 
 #[dioxus::js("() => {}")]
-async fn nothing() -> Result<(), JsError>;
+async fn nothing() -> Result<(), JsCallError>;
 
 #[dioxus::js("() => { throw new Error('nope'); }")]
-async fn throws() -> Result<(), JsError>;
+async fn throws() -> Result<(), JsCallError>;
 
 #[dioxus::js("(key) => window.dispatchEvent(new KeyboardEvent('keydown', { key }))")]
-async fn press(key: &str) -> Result<(), JsError>;
+async fn press(key: &str) -> Result<(), JsCallError>;
 
 static DOUBLED: GlobalSignal<usize> = Signal::global(|| 0);
 static CHECKS: GlobalSignal<usize> = Signal::global(|| 0);
@@ -65,7 +65,10 @@ fn app() -> Element {
     });
 
     use_future(|| async {
-        assert_eq!(throws().await, Err(JsError::Exception("nope".to_string())));
+        assert_eq!(
+            throws().await,
+            Err(JsCallError::Exception("nope".to_string()))
+        );
         CHECKS.with_mut(|x| *x += 1);
     });
 

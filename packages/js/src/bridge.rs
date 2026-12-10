@@ -33,7 +33,7 @@ use rustc_hash::FxHashMap;
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use serde_json::Value;
 
-use crate::JsError;
+use crate::JsCallError;
 
 /// Delivers operation messages to the page.
 pub trait JsTransport: 'static {
@@ -50,7 +50,7 @@ pub struct JsBridge {
 struct Inner {
     transport: Box<dyn JsTransport>,
     next_id: Cell<u64>,
-    requests: RefCell<FxHashMap<u64, oneshot::Sender<Result<Value, JsError>>>>,
+    requests: RefCell<FxHashMap<u64, oneshot::Sender<Result<Value, JsCallError>>>>,
     channels: RefCell<FxHashMap<u64, ChannelCallback>>,
 }
 
@@ -113,7 +113,7 @@ impl JsBridge {
             let sender = self.inner.requests.borrow_mut().remove(&request);
             if let Some(sender) = sender {
                 let result = match message.err {
-                    Some(err) => Err(JsError::Exception(err)),
+                    Some(err) => Err(JsCallError::Exception(err)),
                     None => Ok(message.ok),
                 };
                 _ = sender.send(result);
@@ -259,16 +259,16 @@ impl Inner {
 pub struct PendingReply {
     bridge: Weak<Inner>,
     id: u64,
-    rx: oneshot::Receiver<Result<Value, JsError>>,
+    rx: oneshot::Receiver<Result<Value, JsCallError>>,
 }
 
 impl Future for PendingReply {
-    type Output = Result<Value, JsError>;
+    type Output = Result<Value, JsCallError>;
 
     fn poll(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<Self::Output> {
         Pin::new(&mut self.rx)
             .poll(cx)
-            .map(|reply| reply.unwrap_or(Err(JsError::Disconnected)))
+            .map(|reply| reply.unwrap_or(Err(JsCallError::Disconnected)))
     }
 }
 
@@ -390,7 +390,7 @@ impl BridgeElement {
             })
         });
         Box::pin(async move {
-            let reply = reply.ok_or(JsError::Disconnected).map_err(failed)?;
+            let reply = reply.ok_or(JsCallError::Disconnected).map_err(failed)?;
             match reply.await.map_err(failed)? {
                 // The page answers null when the id no longer names an element.
                 Value::Null => Err(failed(ElementGone)),
@@ -604,7 +604,7 @@ mod tests {
 
         let first = futures_util::FutureExt::now_or_never(first).unwrap();
         let second = futures_util::FutureExt::now_or_never(second).unwrap();
-        assert_eq!(first, Err(JsError::Exception("boom".into())));
+        assert_eq!(first, Err(JsCallError::Exception("boom".into())));
         assert_eq!(second, Ok(serde_json::json!(2)));
     }
 
@@ -623,7 +623,7 @@ mod tests {
         let pending = bridge.request(|request| serde_json::json!({ "request": request }));
         drop(bridge);
         let result = futures_util::FutureExt::now_or_never(pending).unwrap();
-        assert_eq!(result, Err(JsError::Disconnected));
+        assert_eq!(result, Err(JsCallError::Disconnected));
     }
 
     #[test]

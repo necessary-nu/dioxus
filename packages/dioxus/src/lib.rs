@@ -171,7 +171,7 @@ pub mod prelude {
     #[cfg(feature = "js")]
     #[cfg_attr(docsrs, doc(cfg(feature = "js")))]
     #[doc(inline)]
-    pub use dioxus_js::{JsError, JsHandle, JsReceiver, JsSender, JsSink, JsStream};
+    pub use dioxus_js::{JsCallError, JsHandle, JsReceiver, JsSender, JsSink, JsStream};
 
     #[cfg(feature = "launch")]
     #[cfg_attr(docsrs, doc(cfg(feature = "launch")))]

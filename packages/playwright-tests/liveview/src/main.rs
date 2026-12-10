@@ -49,7 +49,7 @@ fn GlobalListeners() -> Element {
 }
 
 #[dioxus::js("(a, b) => ({ sum: a + b, product: a * b })")]
-async fn arithmetic(a: f64, b: f64) -> Result<Arithmetic, JsError>;
+async fn arithmetic(a: f64, b: f64) -> Result<Arithmetic, JsCallError>;
 
 #[derive(serde::Deserialize)]
 struct Arithmetic {
@@ -59,13 +59,13 @@ struct Arithmetic {
 
 #[dioxus::js(module = "/js/bindings.js")]
 extern "C" {
-    async fn describe(element: &MountedData, label: &str) -> Result<String, JsError>;
+    async fn describe(element: &MountedData, label: &str) -> Result<String, JsCallError>;
     async fn watch(
         element: &MountedData,
         clicks: JsSender<u32>,
         commands: JsReceiver<String>,
-    ) -> Result<JsHandle, JsError>;
-    async fn fail() -> Result<(), JsError>;
+    ) -> Result<JsHandle, JsCallError>;
+    async fn fail() -> Result<(), JsCallError>;
 }
 
 #[component]

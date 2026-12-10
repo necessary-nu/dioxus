@@ -16,7 +16,7 @@ use syn::{
 ///
 /// ```rust, ignore
 /// #[js("(id) => document.getElementById(id)?.getBoundingClientRect().width ?? 0")]
-/// async fn element_width(id: &str) -> Result<f64, JsError>;
+/// async fn element_width(id: &str) -> Result<f64, JsCallError>;
 /// ```
 ///
 /// Module: each function calls the export of the same name in a JavaScript module. The path is
@@ -25,9 +25,9 @@ use syn::{
 /// ```rust, ignore
 /// #[js(module = "/assets/chart.js")]
 /// extern "C" {
-///     async fn render_chart(target: &MountedData, data: &[f64]) -> Result<(), JsError>;
+///     async fn render_chart(target: &MountedData, data: &[f64]) -> Result<(), JsCallError>;
 ///     #[js(name = "watchZoom")]
-///     async fn watch_zoom(target: &MountedData, events: JsSender<f64>) -> Result<JsHandle, JsError>;
+///     async fn watch_zoom(target: &MountedData, events: JsSender<f64>) -> Result<JsHandle, JsCallError>;
 /// }
 /// ```
 #[proc_macro_attribute]
@@ -249,7 +249,7 @@ fn return_type(output: &ReturnType) -> syn::Result<(Type, ReturnKind)> {
     let error = || {
         Error::new(
             output.span(),
-            "a binding must return `Result<T, JsError>`: every call can fail",
+            "a binding must return `Result<T, JsCallError>`: every call can fail",
         )
     };
     let ReturnType::Type(_, ty) = output else {

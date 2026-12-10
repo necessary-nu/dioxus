@@ -3,7 +3,7 @@
 //! page; on wasm32 they only have to compile.
 
 use dioxus_html::MountedData;
-use dioxus_js::{JsError, JsHandle, JsReceiver, JsSender, js};
+use dioxus_js::{JsCallError, JsHandle, JsReceiver, JsSender, js};
 use serde::Serialize;
 
 #[derive(Serialize)]
@@ -13,20 +13,20 @@ struct Options {
 }
 
 #[js("(a, b) => a + b", crate = dioxus_js)]
-async fn add(a: f64, b: f64) -> Result<f64, JsError>;
+async fn add(a: f64, b: f64) -> Result<f64, JsCallError>;
 
 #[js(module = "/tests/module.js", crate = dioxus_js)]
 extern "C" {
-    async fn greet(name: &str) -> Result<String, JsError>;
+    async fn greet(name: &str) -> Result<String, JsCallError>;
 
     #[js(name = "watch")]
     async fn watch_clicks(
         target: &MountedData,
         events: JsSender<u32>,
         commands: JsReceiver<String>,
-    ) -> Result<JsHandle, JsError>;
+    ) -> Result<JsHandle, JsCallError>;
 
-    async fn configure(options: &Options) -> Result<(), JsError>;
+    async fn configure(options: &Options) -> Result<(), JsCallError>;
 }
 
 #[cfg(not(target_arch = "wasm32"))]
@@ -150,7 +150,7 @@ mod native {
         assert_eq!(*greeting.borrow(), Some(Ok("hello dioxus".to_string())));
         assert_eq!(
             *configured.borrow(),
-            Some(Err(JsError::Exception("no".to_string())))
+            Some(Err(JsCallError::Exception("no".to_string())))
         );
     }
 
@@ -164,7 +164,7 @@ mod native {
         harness.settle().await;
         assert!(matches!(
             *result.borrow(),
-            Some(Err(JsError::Conversion(_)))
+            Some(Err(JsCallError::Conversion(_)))
         ));
     }
 
@@ -221,6 +221,6 @@ mod native {
             spawn(async move { *slot.borrow_mut() = Some(add(1.0, 2.0).await) })
         });
         _ = tokio::time::timeout(Duration::from_millis(50), dom.wait_for_work()).await;
-        assert_eq!(*result.borrow(), Some(Err(JsError::Unsupported)));
+        assert_eq!(*result.borrow(), Some(Err(JsCallError::Unsupported)));
     }
 }

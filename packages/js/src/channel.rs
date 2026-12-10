@@ -11,7 +11,7 @@ use futures_channel::mpsc::{UnboundedReceiver, UnboundedSender, unbounded};
 use futures_util::{Stream, StreamExt};
 use serde::Serialize;
 
-use crate::{JsError, platform::Wire};
+use crate::{JsCallError, platform::Wire};
 
 /// Lets a binding's JavaScript send values to Rust.
 ///
@@ -20,7 +20,7 @@ use crate::{JsError, platform::Wire};
 ///
 /// ```rust, ignore
 /// #[dioxus::js("(events) => { window.onresize = () => events.send(window.innerWidth); }")]
-/// async fn watch_width(events: JsSender<f64>) -> Result<(), JsError>;
+/// async fn watch_width(events: JsSender<f64>) -> Result<(), JsCallError>;
 ///
 /// let (sender, mut widths) = JsSender::new();
 /// watch_width(sender).await?;
@@ -98,7 +98,7 @@ impl<T> Drop for JsStream<T> {
 ///
 /// ```rust, ignore
 /// #[dioxus::js("async (commands) => { let c; while ((c = await commands.recv()) !== undefined) run(c); }")]
-/// async fn run_commands(commands: JsReceiver<String>) -> Result<(), JsError>;
+/// async fn run_commands(commands: JsReceiver<String>) -> Result<(), JsCallError>;
 ///
 /// let (receiver, sink) = JsReceiver::new();
 /// spawn(run_commands(receiver));
@@ -167,7 +167,7 @@ impl<T> JsReceiver<T> {
 impl<T: Serialize> JsSink<T> {
     /// Send a value to the JavaScript. Values sent before the receiver is passed to a binding are
     /// delivered once it is.
-    pub fn send(&self, value: T) -> Result<(), JsError> {
+    pub fn send(&self, value: T) -> Result<(), JsCallError> {
         let value = crate::platform::to_wire(&value)?;
         let mut shared = self.shared.borrow_mut();
         match &shared.target {

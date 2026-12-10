@@ -6,7 +6,7 @@
 ///
 /// ```rust, ignore
 /// #[dioxus::js("(el) => { const o = new ResizeObserver(..); o.observe(el); return () => o.disconnect(); }")]
-/// async fn observe(el: &MountedData) -> Result<JsHandle, JsError>;
+/// async fn observe(el: &MountedData) -> Result<JsHandle, JsCallError>;
 ///
 /// let mut observer = use_signal(|| None);
 /// // in onmounted: observer.set(Some(observe(&event).await?));

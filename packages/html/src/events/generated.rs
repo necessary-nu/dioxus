@@ -385,7 +385,10 @@ macro_rules! expand_html_event_converter {
             )*
         }
     ) => {
-        /// A converter between a platform specific event and a general event. All code in a renderer that has a large binary size should be placed in this trait. Each of these functions should be snipped in high levels of optimization.
+        /// A converter between a platform specific event and a general event, registered with
+        /// [`set_event_converter`]. Every method of a registered converter is linked into the
+        /// binary whether or not the app listens to that event, so the web renderer (the `web`
+        /// feature) converts its events directly instead.
         pub trait HtmlEventConverter: Send + Sync {
             $(
                 fn $converter(&self, event: &PlatformEventData) -> $data;
@@ -395,6 +398,10 @@ macro_rules! expand_html_event_converter {
         $(
             impl From<&PlatformEventData> for $data {
                 fn from(val: &PlatformEventData) -> Self {
+                    #[cfg(feature = "web")]
+                    if let Some(data) = crate::web::$converter(val) {
+                        return data;
+                    }
                     with_event_converter(|c| c.$converter(val))
                 }
             }

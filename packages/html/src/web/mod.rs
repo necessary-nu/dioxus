@@ -1,9 +1,6 @@
 //! `web-sys` implementations of the event data traits, used by the web renderer.
 
-use crate::{
-    BeforeInputData, ClipboardData, DragData, FormData, HtmlEventConverter, ImageData,
-    PlatformEventData,
-};
+use crate::{BeforeInputData, ClipboardData, DragData, FormData, ImageData, PlatformEventData};
 use before_input::WebBeforeInputData;
 use clipboard::WebClipboardData;
 use form::WebFormData;
@@ -53,14 +50,9 @@ impl<T: 'static> Synthetic<T> {
     }
 }
 
-#[doc(hidden)]
-pub struct WebEventConverter;
-
 #[inline(always)]
-fn downcast_event(event: &crate::PlatformEventData) -> &GenericWebSysEvent {
-    event
-        .downcast::<GenericWebSysEvent>()
-        .expect("event should be a GenericWebSysEvent")
+fn web_event(event: &PlatformEventData) -> Option<&GenericWebSysEvent> {
+    event.downcast::<GenericWebSysEvent>()
 }
 
 /// Read the textual value of an editable element.
@@ -106,53 +98,49 @@ macro_rules! with_web_event_converters {
         $macro! {
             convert_animation_data(AnimationData) => web_sys::AnimationEvent;
             convert_before_input_data(BeforeInputData) => web_sys::InputEvent => |event| {
-                let event = downcast_event(event);
-                BeforeInputData::new(WebBeforeInputData::new(
+                let event = web_event(event)?;
+                Some(BeforeInputData::new(WebBeforeInputData::new(
                     event.element.clone(),
                     event.raw.clone().unchecked_into::<web_sys::InputEvent>(),
-                ))
+                )))
             };
             convert_cancel_data(CancelData) => web_sys::Event;
             convert_clipboard_data(ClipboardData) => web_sys::ClipboardEvent => |event| {
-                let event = downcast_event(event);
-                ClipboardData::new(WebClipboardData::new(
+                let event = web_event(event)?;
+                Some(ClipboardData::new(WebClipboardData::new(
                     event.raw.clone().unchecked_into::<web_sys::ClipboardEvent>(),
-                ))
+                )))
             };
             convert_composition_data(CompositionData) => web_sys::CompositionEvent;
             convert_drag_data(DragData) => web_sys::DragEvent => |event| {
-                let event = downcast_event(event);
-                DragData::new(Synthetic::new(
+                let event = web_event(event)?;
+                Some(DragData::new(Synthetic::new(
                     event.raw.clone().unchecked_into::<web_sys::DragEvent>(),
-                ))
+                )))
             };
             convert_focus_data(FocusData) => web_sys::FocusEvent;
             convert_form_data(FormData) => web_sys::Event => |event| {
-                let event = downcast_event(event);
-                FormData::new(WebFormData::new(event.element.clone(), event.raw.clone()))
+                let event = web_event(event)?;
+                Some(FormData::new(WebFormData::new(event.element.clone(), event.raw.clone())))
             };
             convert_image_data(ImageData) => web_sys::Event => |event| {
-                let event = downcast_event(event);
-                ImageData::new(WebImageEvent::new(
+                let event = web_event(event)?;
+                Some(ImageData::new(WebImageEvent::new(
                     event.raw.clone(),
                     event.raw.type_() == "error",
-                ))
+                )))
             };
             convert_keyboard_data(KeyboardData) => web_sys::KeyboardEvent;
             convert_media_data(MediaData) => web_sys::Event;
             convert_mounted_data(MountedData) => web_sys::Element => |event| {
-                Synthetic::new(
-                    event
-                        .downcast::<web_sys::Element>()
-                        .expect("event should be a web_sys::Element")
-                        .clone(),
-                )
-                .into()
+                let element = event.downcast::<web_sys::Element>()?;
+                Some(Synthetic::new(element.clone()).into())
             };
             convert_mouse_data(MouseData) => web_sys::MouseEvent;
             convert_pointer_data(PointerData) => web_sys::PointerEvent;
             convert_resize_data(ResizeData) => web_sys::CustomEvent => |event| {
-                Synthetic::<web_sys::ResizeObserverEntry>::from(downcast_event(event).raw.clone()).into()
+                let event = web_event(event)?;
+                Some(Synthetic::<web_sys::ResizeObserverEntry>::from(event.raw.clone()).into())
             };
             convert_scroll_data(ScrollData) => web_sys::Event;
             convert_selection_data(SelectionData) => web_sys::Event;
@@ -160,7 +148,8 @@ macro_rules! with_web_event_converters {
             convert_touch_data(TouchData) => web_sys::TouchEvent;
             convert_transition_data(TransitionData) => web_sys::TransitionEvent;
             convert_visible_data(VisibleData) => web_sys::CustomEvent => |event| {
-                Synthetic::<web_sys::IntersectionObserverEntry>::from(downcast_event(event).raw.clone()).into()
+                let event = web_event(event)?;
+                Some(Synthetic::<web_sys::IntersectionObserverEntry>::from(event.raw.clone()).into())
             };
             convert_wheel_data(WheelData) => web_sys::WheelEvent;
         }
@@ -181,23 +170,22 @@ macro_rules! expand_web_event_converter {
             )*
         }
 
-        impl HtmlEventConverter for WebEventConverter {
-            $(
-                expand_web_event_converter!(@method $converter, $data, $web_ty $(, $event, $body)?);
-            )*
+        $(
+            expand_web_event_converter!(@fn $converter, $data, $web_ty $(, $event, $body)?);
+        )*
+    };
+
+    (@fn $converter:ident, $data:ident, $web_ty:ty) => {
+        /// Convert an event from the web renderer, or return `None` if `event` came from elsewhere.
+        pub(crate) fn $converter(event: &PlatformEventData) -> Option<crate::$data> {
+            let event = web_event(event)?;
+            Some(Synthetic::new(event.raw.clone().unchecked_into::<$web_ty>()).into())
         }
     };
 
-    (@method $converter:ident, $data:ident, $web_ty:ty) => {
-        #[inline(always)]
-        fn $converter(&self, event: &PlatformEventData) -> crate::$data {
-            Synthetic::new(downcast_event(event).raw.clone().unchecked_into::<$web_ty>()).into()
-        }
-    };
-
-    (@method $converter:ident, $data:ident, $web_ty:ty, $event:ident, $body:block) => {
-        #[inline(always)]
-        fn $converter(&self, $event: &PlatformEventData) -> crate::$data $body
+    (@fn $converter:ident, $data:ident, $web_ty:ty, $event:ident, $body:block) => {
+        /// Convert an event from the web renderer, or return `None` if `event` came from elsewhere.
+        pub(crate) fn $converter($event: &PlatformEventData) -> Option<crate::$data> $body
     };
 }
 

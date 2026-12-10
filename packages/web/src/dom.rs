@@ -14,7 +14,7 @@ use wasm_bindgen::{JsCast, closure::Closure};
 use web_sys::{Event, Node};
 
 use crate::Config;
-use dioxus_html::web::{WebEventConverter, event_type_matches, virtual_event_from_websys_event};
+use dioxus_html::web::{event_type_matches, virtual_event_from_websys_event};
 
 pub struct WebsysDom {
     #[allow(dead_code)]
@@ -102,7 +102,6 @@ impl WebsysDom {
             handler.as_ref().unchecked_ref(),
         );
 
-        dioxus_html::set_event_converter(Box::new(WebEventConverter));
         handler.forget();
 
         Self {

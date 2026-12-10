@@ -1,5 +1,5 @@
 use dioxus_document::Eval;
-use dioxus_history::History;
+use dioxus_history::{History, is_safe_external_url};
 use dioxus_vdom::spawn;
 use serde::{Deserialize, Serialize};
 use std::rc::Rc;
@@ -327,6 +327,9 @@ impl History for LiveviewHistory {
     }
 
     fn external(&self, url: String) -> bool {
+        if !is_safe_external_url(&url) {
+            return false;
+        }
         let _ = self.action_tx.send(Action::External(url));
         true
     }

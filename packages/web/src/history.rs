@@ -163,7 +163,7 @@ impl dioxus_history::History for WebHistory {
     }
 
     fn external(&self, url: String) -> bool {
-        self.window.location().set_href(&url).is_ok()
+        dioxus_history::is_safe_external_url(&url) && self.window.location().set_href(&url).is_ok()
     }
 
     fn updater(&self, callback: std::sync::Arc<dyn Fn() + Send + Sync>) {
@@ -317,7 +317,7 @@ impl dioxus_history::History for HashHistory {
     }
 
     fn external(&self, url: String) -> bool {
-        self.window.location().set_href(&url).is_ok()
+        dioxus_history::is_safe_external_url(&url) && self.window.location().set_href(&url).is_ok()
     }
 
     fn updater(&self, callback: std::sync::Arc<dyn Fn() + Send + Sync>) {

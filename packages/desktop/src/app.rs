@@ -271,6 +271,14 @@ impl App {
         if let Some(temp) = msg.params().as_object() {
             if temp.contains_key("href") {
                 if let Some(href) = temp.get("href").and_then(|v| v.as_str()) {
+                    // The href comes from page content, which may be user-supplied, so it gets
+                    // the same scheme check as every other external navigation.
+                    if !dioxus_history::is_safe_external_url(href) {
+                        tracing::warn!(
+                            "Refusing to open {href:?}: only relative, http, https, mailto and tel URLs are opened"
+                        );
+                        return;
+                    }
                     if let Err(err) = webbrowser::open(href) {
                         tracing::error!("Failed to open URL: {}", err);
                     }

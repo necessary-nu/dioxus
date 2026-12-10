@@ -1024,8 +1024,8 @@ path = "examples/08-apis/window_focus.rs"
 doc-scrape-examples = true
 
 [[example]]
-name = "eval"
-path = "examples/08-apis/eval.rs"
+name = "js_bindings"
+path = "examples/08-apis/js_bindings.rs"
 doc-scrape-examples = true
 
 [[example]]

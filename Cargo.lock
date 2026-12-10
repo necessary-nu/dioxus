@@ -3967,7 +3967,7 @@ name = "dioxus-playwright-web-test"
 version = "0.0.1"
 dependencies = [
  "dioxus",
- "serde_json",
+ "futures",
  "tracing",
  "wasm-bindgen",
  "web-sys",

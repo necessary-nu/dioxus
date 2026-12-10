@@ -76,28 +76,24 @@ test("style", async ({ page }) => {
   await expect(div).toHaveCSS("color", "rgb(255, 0, 0)");
 });
 
-test("eval", async ({ page }) => {
+test("js bindings", async ({ page }) => {
   await page.goto("http://localhost:9990");
 
-  // Expect the page to contain the div with the eval and have no text.
-  const div = page.locator("div.eval-result");
+  const div = page.locator("div.binding-result");
   await expect(div).toHaveText("");
 
-  // Click the button to run the eval.
-  let button = page.locator("button.eval-button");
-  await button.click();
+  await page.locator("button.binding-button").click();
 
   // Check that the title changed.
-  await expect(page).toHaveTitle("Hello from Dioxus Eval!");
+  await expect(page).toHaveTitle("Hello from a Dioxus binding!");
 
-  // Check that the div has the eval value.
-  await expect(div).toHaveText("returned eval value");
+  // Check that the div has the binding's return value.
+  await expect(div).toHaveText("returned binding value");
 });
 
 test("prevent default", async ({ page }) => {
   await page.goto("http://localhost:9990");
 
-  // Expect the page to contain the div with the eval and have no text.
   const a = page.locator("a.prevent-default");
   await expect(a).toHaveText("View source");
 

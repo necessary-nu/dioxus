@@ -3,9 +3,27 @@
 use dioxus::prelude::*;
 use wasm_bindgen::prelude::*;
 
+#[dioxus::js("() => 'hello world'")]
+async fn hello() -> Result<String, JsCallError>;
+
+#[dioxus::js("() => { throw new Error('nope'); }")]
+async fn throws() -> Result<(), JsCallError>;
+
+#[dioxus::js(
+    r#"async (values, doubled) => {
+    document.title = "Hello from a Dioxus binding!";
+    for (let i = 0; i < 10; i++) {
+        doubled.send((await values.recv()) * 2);
+    }
+    return "returned binding value";
+}"#
+)]
+async fn double_ten(values: JsReceiver<i32>, doubled: JsSender<i32>)
+-> Result<String, JsCallError>;
+
 fn app() -> Element {
     let mut num = use_signal(|| 0);
-    let mut eval_result = use_signal(String::new);
+    let mut binding_result = use_signal(String::new);
 
     rsx! {
         div {
@@ -23,47 +41,31 @@ fn app() -> Element {
         input { value: "hello input" }
         div { class: "style-div", color: "red", "colored text" }
         button {
-            class: "eval-button",
+            class: "binding-button",
             onclick: move |_| async move {
-                // Make sure normal return values work. Regression test for https://github.com/DioxusLabs/dioxus/issues/3655
-                let eval = document::eval(r#"return "hello world";"#);
+                // Plain return values. Regression test for https://github.com/DioxusLabs/dioxus/issues/3655
+                assert_eq!(hello().await.unwrap(), "hello world");
 
-                let result = eval.await.unwrap();
-                assert_eq!(result, "hello world");
+                // A throwing binding is an error value, not a JS exception thrown through wasm
+                // (which would stop this handler before the result below is set).
+                assert_eq!(throws().await, Err(JsCallError::Exception("nope".to_string())));
 
-                // A script that fails to compile is an error value, not a JS exception thrown
-                // through wasm (which would stop this handler before the result below is set).
-                let invalid = document::eval("return (").await;
-                assert!(matches!(invalid, Err(document::EvalError::InvalidJs(_))));
-
-                // Make sure dioxus.send/dioxus.recv works
-                let mut eval = document::eval(
-                    r#"
-                        window.document.title = 'Hello from Dioxus Eval!';
-                        // Receive and multiply 10 numbers
-                        for (let i = 0; i < 10; i++) {
-                            let value = await dioxus.recv();
-                            dioxus.send(value*2);
-                        }
-                        dioxus.send("returned eval value");
-                    "#,
-                );
-
-                // Send 10 numbers
-                for i in 0..10 {
-                    eval.send(i).unwrap();
-                    let value: i32 = eval.recv().await.unwrap();
-                    assert_eq!(value, i * 2);
-                }
-
-                let result = eval.recv().await;
-                if let Ok(serde_json::Value::String(string)) = result {
-                    eval_result.set(string);
-                }
+                // Stream values both ways while the binding runs.
+                let (values, sink) = JsReceiver::new();
+                let (doubled, mut results) = JsSender::new();
+                let call = double_ten(values, doubled);
+                let check = async move {
+                    for i in 0..10 {
+                        sink.send(i).unwrap();
+                        assert_eq!(results.next().await, Some(i * 2));
+                    }
+                };
+                let (result, ()) = futures::join!(call, check);
+                binding_result.set(result.unwrap());
             },
-            "Eval"
+            "Bindings"
         }
-        div { class: "eval-result", "{eval_result}" }
+        div { class: "binding-result", "{binding_result}" }
         PreventDefault {}
         OnMounted {}
         PointerCapture {}

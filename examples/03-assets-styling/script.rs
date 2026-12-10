@@ -12,6 +12,10 @@ fn main() {
     dioxus::launch(app);
 }
 
+// The confetti script defines a global function once it has loaded.
+#[dioxus::js("() => globalThis.confetti?.()")]
+async fn confetti() -> Result<(), JsCallError>;
+
 fn app() -> Element {
     rsx! {
         // Inline script — children must be a single text node
@@ -24,9 +28,9 @@ fn app() -> Element {
         p { "Open your browser's console to see the inline script's output." }
 
         button {
-            onclick: move |_| {
+            onclick: move |_| async move {
                 // Call out to the confetti library loaded above
-                document::eval("confetti && confetti();");
+                _ = confetti().await;
             },
             "🎉 Confetti"
         }

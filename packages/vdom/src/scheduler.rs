@@ -27,12 +27,15 @@
 //!
 //! Effects can be used to run code that accesses the DOM directly. They should only run when the DOM is in an updated state. If they are run with an out of date version of the DOM, unexpected behavior can occur.
 //! ```rust, ignore
+//! #[dioxus::js(r#"(id) => { document.getElementById(id).innerHTML = "Hello World"; }"#)]
+//! async fn greet(id: String) -> Result<(), JsCallError>;
+//!
 //! fn EffectComponent() -> Element {
 //!     let id = use_signal(0);
 //!     use_effect(move || {
-//!         let id = id.read();
-//!         // This will panic if the id is not written to the DOM before the effect is run
-//!         document::eval(format!(r#"document.getElementById("{id}").innerHTML = "Hello World";"#));
+//!         let id = id.to_string();
+//!         // This will fail if the id is not written to the DOM before the effect is run
+//!         spawn(async move { greet(id).await.unwrap() });
 //!     });
 //!
 //!     rsx! {

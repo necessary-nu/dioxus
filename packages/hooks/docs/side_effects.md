@@ -8,20 +8,25 @@ If you are trying to update the DOM, you can use the [`use_effect`](https://docs
 
 ```rust
 # use dioxus::prelude::*;
+// A binding to JavaScript that draws on the canvas
+#[dioxus::js(r#"(count) => {
+    const ctx = document.getElementById("dioxus-canvas").getContext("2d");
+    ctx.font = "30px Arial";
+    ctx.fillText(count, 10, 50);
+}"#)]
+async fn draw_count(count: i32) -> Result<(), JsCallError>;
+
 fn MyComponent() -> Element {
     let mut count = use_signal(|| 0);
 
     use_effect(move || {
         // Effects are reactive like memos, and resources. If you read a value inside the effect, the effect will rerun when that value changes
-        let count = count.read();
+        let count = count();
 
         // You can use the count value to update the DOM manually
-        document::eval(&format!(
-            r#"var c = document.getElementById("dioxus-canvas");
-var ctx = c.getContext("2d");
-ctx.font = "30px Arial";
-ctx.fillText("{count}", 10, 50);"#
-        ));
+        spawn(async move {
+            _ = draw_count(count).await;
+        });
     });
 
     rsx! {

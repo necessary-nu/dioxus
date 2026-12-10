@@ -539,10 +539,13 @@ impl App {
                 .poll_new_edits_location(cx)
                 .is_ready()
             {
-                app_webview.desktop_context.js.post(&DesktopOp::WaitForEdits {
-                    path: &app_webview.edits.wry_queue.edits_path(),
-                    key: &app_webview.edits.wry_queue.required_server_key(),
-                });
+                app_webview
+                    .desktop_context
+                    .js
+                    .post(&DesktopOp::WaitForEdits {
+                        path: &app_webview.edits.wry_queue.edits_path(),
+                        key: &app_webview.edits.wry_queue.required_server_key(),
+                    });
             }
 
             if app_webview

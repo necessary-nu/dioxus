@@ -23,8 +23,8 @@ use std::{
 };
 
 use dioxus_html::{
-    EventData, MountedData, MountedError, MountedResult, PlatformEventData,
-    RenderedElementBacking, ScrollBehavior, ScrollToOptions, WindowMetrics,
+    EventData, MountedData, MountedError, MountedResult, PlatformEventData, RenderedElementBacking,
+    ScrollBehavior, ScrollToOptions, WindowMetrics,
     geometry::{PixelsRect, PixelsSize, PixelsVector2D},
 };
 use dioxus_vdom::{ElementId, Runtime, ScopeId};
@@ -154,7 +154,6 @@ impl JsBridge {
             bridge: Rc::downgrade(&self.inner),
         }
     }
-
 }
 
 impl JsBridge {
@@ -574,7 +573,9 @@ mod tests {
 
     impl JsTransport for Recorder {
         fn post(&self, message: String) {
-            self.0.borrow_mut().push(serde_json::from_str(&message).unwrap());
+            self.0
+                .borrow_mut()
+                .push(serde_json::from_str(&message).unwrap());
         }
     }
 
@@ -597,7 +598,9 @@ mod tests {
             .collect();
 
         bridge.receive(reply(serde_json::json!({ "request": ids[1], "ok": 2 })));
-        bridge.receive(reply(serde_json::json!({ "request": ids[0], "err": "boom" })));
+        bridge.receive(reply(
+            serde_json::json!({ "request": ids[0], "err": "boom" }),
+        ));
 
         let first = futures_util::FutureExt::now_or_never(first).unwrap();
         let second = futures_util::FutureExt::now_or_never(second).unwrap();
@@ -629,16 +632,21 @@ mod tests {
         let bridge = JsBridge::new(recorder.clone());
         let seen = Rc::new(RefCell::new(Vec::new()));
         let channel = bridge.next_id();
-        bridge.open_channel(channel, Box::new({
-            let seen = seen.clone();
-            move |value| {
-                seen.borrow_mut().push(value);
-                seen.borrow().len() < 2
-            }
-        }));
+        bridge.open_channel(
+            channel,
+            Box::new({
+                let seen = seen.clone();
+                move |value| {
+                    seen.borrow_mut().push(value);
+                    seen.borrow().len() < 2
+                }
+            }),
+        );
 
         for value in 0..3 {
-            bridge.receive(reply(serde_json::json!({ "channel": channel, "value": value })));
+            bridge.receive(reply(
+                serde_json::json!({ "channel": channel, "value": value }),
+            ));
         }
 
         assert_eq!(*seen.borrow(), [serde_json::json!(0), serde_json::json!(1)]);

@@ -234,10 +234,7 @@ async fn main() {
                 ))
             }),
         )
-        .route(
-            "/__dioxus/js/{file}",
-            get(dioxus_liveview::serve_js_module),
-        )
+        .route("/__dioxus/js/{file}", get(dioxus_liveview::serve_js_module))
         .route(
             "/ws",
             get(move |ws: WebSocketUpgrade| async move {

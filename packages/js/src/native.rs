@@ -116,7 +116,8 @@ pub async fn call(
             args: wire,
         })
         .await?;
-    let reply = serde_json::from_value(reply).map_err(|err| JsError::Conversion(err.to_string()))?;
+    let reply =
+        serde_json::from_value(reply).map_err(|err| JsError::Conversion(err.to_string()))?;
     Ok(Reply { bridge, reply })
 }
 

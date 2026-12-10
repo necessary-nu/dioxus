@@ -224,8 +224,7 @@ fn arg_kind(ty: &Type) -> ArgKind {
         "JsReceiver" if !by_ref => ArgKind::Receiver,
         // 64-bit and wider integers become BigInt through wasm-bindgen but numbers through serde,
         // so they take the serde path to match every other platform.
-        "bool" | "i8" | "i16" | "i32" | "u8" | "u16" | "u32" | "f32" | "f64" | "str"
-        | "String"
+        "bool" | "i8" | "i16" | "i32" | "u8" | "u16" | "u32" | "f32" | "f64" | "str" | "String"
             if path.path.segments.len() == 1 =>
         {
             ArgKind::Primitive(match (by_ref, ident.as_str()) {

@@ -200,7 +200,9 @@ impl crate::RenderedElementBacking for Synthetic<web_sys::Element> {
             .ok_or(MountedError::NotSupported)
             .and_then(|window| {
                 let number = |value: Result<wasm_bindgen::JsValue, wasm_bindgen::JsValue>| {
-                    value.map(|value| value.as_f64().unwrap_or(0.0)).map_err(js_failure)
+                    value
+                        .map(|value| value.as_f64().unwrap_or(0.0))
+                        .map_err(js_failure)
                 };
                 let inner_size = Size2D::new(
                     number(window.inner_width())?,

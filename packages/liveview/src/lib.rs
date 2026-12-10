@@ -101,7 +101,9 @@ fn strip_exports(js: &str) -> String {
         out.push_str(&rest[..start]);
         rest = match after.chars().next() {
             Some('{') if at_boundary => match after.find('}') {
-                Some(end) => after[end + 1..].strip_prefix(';').unwrap_or(&after[end + 1..]),
+                Some(end) => after[end + 1..]
+                    .strip_prefix(';')
+                    .unwrap_or(&after[end + 1..]),
                 None => after,
             },
             Some(c) if at_boundary && c.is_whitespace() => after.trim_start(),

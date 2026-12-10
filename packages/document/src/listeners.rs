@@ -64,7 +64,15 @@ macro_rules! from_platform {
     };
 }
 
-from_platform!(KeyboardData, MouseData, PointerData, WheelData, TouchData, FocusData, ScrollData);
+from_platform!(
+    KeyboardData,
+    MouseData,
+    PointerData,
+    WheelData,
+    TouchData,
+    FocusData,
+    ScrollData
+);
 
 macro_rules! global_events {
     ($( $(#[$attr:meta])* $prop:ident: $data:ty = $event:literal, )*) => {
@@ -168,7 +176,9 @@ fn use_global_listeners(target: ListenerTarget, props: GlobalEventProps) {
     *listeners.props.borrow_mut() = props.clone();
 
     let handled: Vec<_> = props.handled().collect();
-    listeners.attached.retain(|event, _| handled.contains(event));
+    listeners
+        .attached
+        .retain(|event, _| handled.contains(event));
     for event in handled {
         if listeners.attached.contains_key(event) {
             continue;

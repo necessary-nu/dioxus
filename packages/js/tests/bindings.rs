@@ -42,7 +42,9 @@ mod native {
 
     impl JsTransport for Page {
         fn post(&self, message: String) {
-            self.0.borrow_mut().push(serde_json::from_str(&message).unwrap());
+            self.0
+                .borrow_mut()
+                .push(serde_json::from_str(&message).unwrap());
         }
     }
 
@@ -71,7 +73,10 @@ mod native {
             Self { dom, page, bridge }
         }
 
-        fn spawn<T: 'static>(&self, call: impl Future<Output = T> + 'static) -> Rc<RefCell<Option<T>>> {
+        fn spawn<T: 'static>(
+            &self,
+            call: impl Future<Output = T> + 'static,
+        ) -> Rc<RefCell<Option<T>>> {
             let result = Rc::new(RefCell::new(None));
             let slot = result.clone();
             self.dom.in_scope(ScopeId::ROOT, || {
@@ -157,7 +162,10 @@ mod native {
         let request = harness.page.take()[0]["request"].clone();
         harness.reply(json!({ "request": request, "ok": { "value": "three" } }));
         harness.settle().await;
-        assert!(matches!(*result.borrow(), Some(Err(JsError::Conversion(_)))));
+        assert!(matches!(
+            *result.borrow(),
+            Some(Err(JsError::Conversion(_)))
+        ));
     }
 
     #[tokio::test]
@@ -178,7 +186,9 @@ mod native {
         assert_eq!(args[0], json!({ "element": 7 }));
         let events_channel = args[1]["sender"].as_u64().unwrap();
         let commands_channel = args[2]["receiver"].as_u64().unwrap();
-        assert!(ops.contains(&json!({ "op": "push", "channel": commands_channel, "value": "first" })));
+        assert!(
+            ops.contains(&json!({ "op": "push", "channel": commands_channel, "value": "first" }))
+        );
 
         harness.reply(json!({ "request": call["request"], "ok": { "handle": 4 } }));
         harness.settle().await;

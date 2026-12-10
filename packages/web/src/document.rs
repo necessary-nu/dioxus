@@ -1,6 +1,6 @@
 use dioxus_document::{
-    Document, Eval, EvalError, Evaluator, GlobalHandler, GlobalListener, LinkProps,
-    ListenerTarget, MetaProps, ScriptProps, StyleProps,
+    Document, Eval, EvalError, Evaluator, GlobalHandler, GlobalListener, LinkProps, ListenerTarget,
+    MetaProps, ScriptProps, StyleProps,
 };
 use dioxus_history::History;
 use dioxus_vdom::ScopeId;
@@ -121,9 +121,10 @@ struct WebListener {
 
 impl Drop for WebListener {
     fn drop(&mut self) {
-        _ = self
-            .target
-            .remove_event_listener_with_callback(self.event, self.callback.as_ref().unchecked_ref());
+        _ = self.target.remove_event_listener_with_callback(
+            self.event,
+            self.callback.as_ref().unchecked_ref(),
+        );
     }
 }
 

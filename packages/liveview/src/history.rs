@@ -202,9 +202,7 @@ impl LiveviewHistory {
                             let state = timeline.replace(route);
                             timeline.sync(&bridge, &state, false);
                         }
-                        Action::External(url) => {
-                            bridge.post(&HistoryOp::External { url: &url })
-                        }
+                        Action::External(url) => bridge.post(&HistoryOp::External { url: &url }),
                     }
                 }
             }

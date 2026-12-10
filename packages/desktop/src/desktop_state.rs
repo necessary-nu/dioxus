@@ -1,7 +1,7 @@
 use crate::{
-    WindowConfig, assets::AssetHandlerRegistry, edits::EditWebsocket,
+    WeakDesktopContext, WindowConfig, assets::AssetHandlerRegistry, edits::EditWebsocket,
     event_handlers::WindowEventHandlers, file_upload::NativeFileHover, ipc::UserWindowEvent,
-    query::QueryEngine, shortcut::ShortcutRegistry, webview::PendingWebview, WeakDesktopContext,
+    query::QueryEngine, shortcut::ShortcutRegistry, webview::PendingWebview,
 };
 use dioxus_js::bridge::{JsBridge, JsTransport};
 use dioxus_vdom::{RenderTargetId, Runtime};

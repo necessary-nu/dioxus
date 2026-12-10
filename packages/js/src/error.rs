@@ -24,7 +24,10 @@ impl Display for JsError {
             JsError::Unsupported => f.write_str("this renderer cannot run JavaScript"),
             JsError::Exception(message) => write!(f, "JavaScript threw: {message}"),
             JsError::Conversion(message) => {
-                write!(f, "could not convert between Rust and JavaScript: {message}")
+                write!(
+                    f,
+                    "could not convert between Rust and JavaScript: {message}"
+                )
             }
             JsError::Disconnected => f.write_str("the page disconnected before answering"),
         }

@@ -8,6 +8,7 @@ use rustc_hash::FxHashSet;
 use std::{
     any::Any,
     cell::{Cell, RefCell},
+    collections::VecDeque,
     future::Future,
     rc::Rc,
     sync::Arc,
@@ -71,6 +72,13 @@ pub(crate) struct Scope {
     pub(crate) before_render: RefCell<Vec<Box<dyn FnMut()>>>,
     pub(crate) after_render: RefCell<Vec<Box<dyn FnMut()>>>,
 
+    /// Effects to run after the next render. Non-empty exactly when this scope's order is in
+    /// [`Runtime::pending_effects`].
+    pub(crate) pending_effects: RefCell<Vec<Box<dyn FnOnce()>>>,
+    /// Woken tasks waiting to be polled. Non-empty exactly when this scope's order is in
+    /// [`Runtime::dirty_tasks`].
+    pub(crate) dirty_tasks: RefCell<VecDeque<Task>>,
+
     /// The suspense boundary location this scope is rendered under, if any.
     suspense_location: SuspenseLocation,
 
@@ -107,6 +115,8 @@ impl Scope {
             hook_index: Cell::new(0),
             before_render: RefCell::new(vec![]),
             after_render: RefCell::new(vec![]),
+            pending_effects: RefCell::new(vec![]),
+            dirty_tasks: RefCell::new(VecDeque::new()),
             status: RefCell::new(ScopeStatus::Unmounted {
                 effects_queued: Vec::new(),
             }),

@@ -30,7 +30,6 @@ macro_rules! dioxus_debug_assert {
 mod any_props;
 mod arena;
 mod diff;
-mod effect;
 mod error_boundary;
 mod events;
 mod fragment;
@@ -77,7 +76,6 @@ pub mod internal {
 pub(crate) mod innerlude {
     pub(crate) use crate::any_props::*;
     pub use crate::arena::*;
-    pub(crate) use crate::effect::*;
     pub use crate::error_boundary::*;
     pub use crate::events::*;
     pub use crate::fragment::*;

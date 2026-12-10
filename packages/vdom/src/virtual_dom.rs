@@ -629,9 +629,11 @@ impl VirtualDom {
         loop {
             let mut progressed = false;
 
-            while let Some(effect) = self.pop_effect() {
+            while let Some(effects) = self.pop_effects() {
                 progressed = true;
-                effect.run();
+                for effect in effects {
+                    effect();
+                }
                 self.queue_events();
                 if self.has_dirty_scopes() {
                     return;

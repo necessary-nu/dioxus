@@ -1,9 +1,9 @@
+use crate::SuspenseContext;
 use crate::mount::Mount;
 use crate::scheduler::ScopeOrder;
 use crate::scope_context::SuspenseLocation;
 use crate::{AttributeValue, ElementId, Event, RenderTargetId, VNode, innerlude::MountId};
 use crate::{CapturedError, arena::RenderTargetState};
-use crate::{SuspenseContext, innerlude::Effect};
 use crate::{
     Task,
     innerlude::{LocalTask, SchedulerMsg},
@@ -14,7 +14,7 @@ use generational_box::{AnyStorage, Owner, SyncStorage, UnsyncStorage};
 use slab::Slab;
 use slotmap::DefaultKey;
 use std::any::Any;
-use std::collections::{BTreeMap, BTreeSet, VecDeque};
+use std::collections::BTreeSet;
 use std::{
     cell::{Cell, Ref, RefCell},
     rc::Rc,
@@ -53,11 +53,12 @@ pub struct Runtime {
 
     pub(crate) sender: futures_channel::mpsc::UnboundedSender<SchedulerMsg>,
 
-    // The effects that need to be run after the next render
-    pub(crate) pending_effects: RefCell<BTreeSet<Effect>>,
-
-    // Tasks that are waiting to be polled
-    pub(crate) dirty_tasks: RefCell<BTreeMap<ScopeOrder, VecDeque<Task>>>,
+    // Scopes with effects to run after the next render, and scopes with tasks waiting to be
+    // polled. The work itself is queued on each `Scope`: keeping these as `BTreeSet<ScopeOrder>`,
+    // the same type as `VirtualDom::dirty_scopes`, compiles one B-tree instead of three (~10 KB
+    // of wasm).
+    pub(crate) pending_effects: RefCell<BTreeSet<ScopeOrder>>,
+    pub(crate) dirty_tasks: RefCell<BTreeSet<ScopeOrder>>,
 
     // The renderer targets and their element id arenas.
     pub(crate) render_targets: RefCell<Slab<RenderTargetState>>,
@@ -255,6 +256,15 @@ fn MyComponent() -> Element {{
         self.get_state(scope).set_target_id(target_id);
     }
 
+    /// Drop a scope's queued effects and task wakeups, and take it out of the scheduler queues.
+    fn unqueue_scope_work(&self, scope: &Scope) {
+        let order = ScopeOrder::new(scope.height, scope.id);
+        self.pending_effects.borrow_mut().remove(&order);
+        self.dirty_tasks.borrow_mut().remove(&order);
+        scope.pending_effects.take();
+        scope.dirty_tasks.take();
+    }
+
     pub(crate) fn remove_scope(self: &Rc<Self>, id: ScopeId) {
         {
             let borrow = self.scope_states.borrow();
@@ -273,9 +283,7 @@ fn MyComponent() -> Element {{
                         }
 
                         // Drop all queued effects
-                        self.pending_effects
-                            .borrow_mut()
-                            .remove(&ScopeOrder::new(scope.height, scope.id));
+                        self.unqueue_scope_work(scope);
 
                         // Drop all hooks in reverse order in case a hook depends on another hook.
                         for hook in scope.hooks.take().drain(..).rev() {
@@ -287,9 +295,7 @@ fn MyComponent() -> Element {{
                     });
                 } else {
                     // Empty scopes do not need the runtime/scope stack just to clear bookkeeping.
-                    self.pending_effects
-                        .borrow_mut()
-                        .remove(&ScopeOrder::new(scope.height, scope.id));
+                    self.unqueue_scope_work(scope);
                 }
             }
         }

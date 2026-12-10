@@ -79,7 +79,6 @@
 use crate::ScopeId;
 use crate::Task;
 use crate::VirtualDom;
-use crate::innerlude::Effect;
 use std::hash::Hash;
 
 #[derive(Debug, Clone, Copy, Eq)]
@@ -119,16 +118,6 @@ impl Hash for ScopeOrder {
 }
 
 impl VirtualDom {
-    fn remove_empty_dirty_tasks(&mut self) {
-        let mut dirty_tasks = self.runtime.dirty_tasks.borrow_mut();
-        while dirty_tasks
-            .first_key_value()
-            .is_some_and(|(_, tasks)| tasks.is_empty())
-        {
-            dirty_tasks.pop_first();
-        }
-    }
-
     fn scope_order(&self, id: ScopeId) -> Option<ScopeOrder> {
         self.runtime
             .try_get_state(id)
@@ -137,11 +126,14 @@ impl VirtualDom {
 
     /// Queue a task to be polled
     pub(crate) fn queue_task(&mut self, task: Task, order: ScopeOrder) {
-        let mut dirty_tasks = self.runtime.dirty_tasks.borrow_mut();
-        let tasks = dirty_tasks.entry(order).or_default();
+        let Some(scope) = self.runtime.try_get_state(order.id) else {
+            return;
+        };
+        let mut tasks = scope.dirty_tasks.borrow_mut();
         if !tasks.contains(&task) {
             tasks.push_back(task);
         }
+        self.runtime.dirty_tasks.borrow_mut().insert(order);
     }
 
     /// Queue a scope to be rerendered
@@ -176,34 +168,31 @@ impl VirtualDom {
 
     /// Take the top task from the highest scope
     pub(crate) fn pop_task(&mut self) -> Option<Task> {
-        self.remove_empty_dirty_tasks();
-
         let mut dirty_tasks = self.runtime.dirty_tasks.borrow_mut();
-        let mut entry = dirty_tasks.first_entry()?;
-        let order = *entry.key();
+        let order = *dirty_tasks.first()?;
 
-        // The scope that owns the effect should still exist. We can't just ignore the task if the scope doesn't exist
+        // The scope that owns the task should still exist. We can't just ignore the task if the scope doesn't exist
         // because the scope id may have been reallocated
         debug_assert!(self.scopes.contains(order.id.index()));
 
-        let tasks = entry.get_mut();
-        let task = tasks.pop_front()?;
+        let scope = self.runtime.get_state(order.id);
+        let mut tasks = scope.dirty_tasks.borrow_mut();
+        let task = tasks.pop_front();
         if tasks.is_empty() {
-            entry.remove_entry();
+            dirty_tasks.remove(&order);
         }
-        Some(task)
+        task
     }
 
-    /// Take any effects from the highest scope. This should only be called if there are no pending scope reruns or tasks.
-    pub(crate) fn pop_effect(&mut self) -> Option<Effect> {
-        let mut pending_effects = self.runtime.pending_effects.borrow_mut();
-        let effect = pending_effects.pop_first()?;
+    /// Take the effects queued on the highest scope. This should only be called if there are no pending scope reruns or tasks.
+    pub(crate) fn pop_effects(&mut self) -> Option<Vec<Box<dyn FnOnce()>>> {
+        let order = self.runtime.pending_effects.borrow_mut().pop_first()?;
 
         // The scope that owns the effect should still exist. We can't just ignore the effect if the scope doesn't exist
         // because the scope id may have been reallocated.
-        debug_assert!(self.scopes.contains(effect.order.id.index()));
+        debug_assert!(self.scopes.contains(order.id.index()));
 
-        Some(effect)
+        Some(self.runtime.get_state(order.id).pending_effects.take())
     }
 
     /// Take any work from the highest scope. This may include rerunning the scope and/or running tasks
@@ -215,13 +204,7 @@ impl VirtualDom {
             assert!(self.scopes.contains(scope.id.index()));
         }
 
-        self.remove_empty_dirty_tasks();
-        let dirty_task = self
-            .runtime
-            .dirty_tasks
-            .borrow()
-            .first_key_value()
-            .map(|(order, _)| *order);
+        let dirty_task = self.runtime.dirty_tasks.borrow().first().copied();
 
         match (dirty_scope, dirty_task) {
             (Some(scope), Some(task)) => match scope.cmp(&task) {

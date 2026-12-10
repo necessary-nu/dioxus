@@ -1,5 +1,4 @@
 use crate::ScopeId;
-use crate::innerlude::Effect;
 use crate::innerlude::ScopeOrder;
 use crate::innerlude::{Runtime, remove_future, spawn};
 use crate::scope_context::ScopeStatus;
@@ -234,15 +233,11 @@ impl Runtime {
         f: Box<dyn FnOnce() + 'static>,
     ) {
         // Add the effect to the queue of effects to run after the next render for the given scope
-        let mut effects = self.pending_effects.borrow_mut();
-        let height = self.get_state(id).height();
-        let scope_order = ScopeOrder::new(height, id);
-        match effects.get(&scope_order) {
-            Some(effects) => effects.push_back(f),
-            None => {
-                effects.insert(Effect::new(scope_order, f));
-            }
-        }
+        let scope = self.get_state(id);
+        scope.pending_effects.borrow_mut().push(f);
+        self.pending_effects
+            .borrow_mut()
+            .insert(ScopeOrder::new(scope.height(), id));
     }
 
     /// Get the currently running task
@@ -323,9 +318,12 @@ impl Runtime {
 
             // Remove the task from pending work. We could reuse the slot before the task is polled and discarded so we need to remove it from pending work instead of filtering out dead tasks when we try to poll them
             if let Some(scope) = self.try_get_state(task.scope) {
-                let order = ScopeOrder::new(scope.height(), scope.id);
-                if let Some(dirty_tasks) = self.dirty_tasks.borrow_mut().get_mut(&order) {
-                    dirty_tasks.retain(|task| *task != id);
+                let mut dirty_tasks = scope.dirty_tasks.borrow_mut();
+                dirty_tasks.retain(|task| *task != id);
+                if dirty_tasks.is_empty() {
+                    self.dirty_tasks
+                        .borrow_mut()
+                        .remove(&ScopeOrder::new(scope.height(), scope.id));
                 }
             }
         }

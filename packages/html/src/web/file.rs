@@ -1,7 +1,7 @@
-use dioxus_html::{FileData, HasFileData};
+use crate::{FileData, HasFileData};
 use web_sys::FileReader;
 
-use crate::{WebFileData, WebFileEngine};
+use super::{WebFileData, WebFileEngine};
 
 use super::Synthetic;
 

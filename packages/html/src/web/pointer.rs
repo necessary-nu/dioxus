@@ -1,21 +1,52 @@
-use dioxus_html::{
-    HasMouseData, HasWheelData, InteractionElementOffset, InteractionLocation, Modifiers,
-    ModifiersInteraction, PointerInteraction,
+use crate::{
+    HasPointerData, InteractionElementOffset, InteractionLocation, Modifiers, ModifiersInteraction,
+    PointerInteraction,
     geometry::{ClientPoint, ElementPoint, PagePoint, ScreenPoint},
     input_data::{MouseButton, decode_mouse_button_set},
 };
-use web_sys::WheelEvent;
+use web_sys::PointerEvent;
 
 use super::{Synthetic, WebEventExt};
 
-impl HasWheelData for Synthetic<WheelEvent> {
-    fn delta(&self) -> dioxus_html::geometry::WheelDelta {
-        dioxus_html::geometry::WheelDelta::from_web_attributes(
-            self.event.delta_mode(),
-            self.event.delta_x(),
-            self.event.delta_y(),
-            self.event.delta_z(),
-        )
+impl HasPointerData for Synthetic<PointerEvent> {
+    fn pointer_id(&self) -> i32 {
+        self.event.pointer_id()
+    }
+
+    fn width(&self) -> f64 {
+        self.event.width() as _
+    }
+
+    fn height(&self) -> f64 {
+        self.event.height() as _
+    }
+
+    fn pressure(&self) -> f32 {
+        self.event.pressure()
+    }
+
+    fn tangential_pressure(&self) -> f32 {
+        self.event.tangential_pressure()
+    }
+
+    fn tilt_x(&self) -> i32 {
+        self.event.tilt_x()
+    }
+
+    fn tilt_y(&self) -> i32 {
+        self.event.tilt_y()
+    }
+
+    fn twist(&self) -> i32 {
+        self.event.twist()
+    }
+
+    fn pointer_type(&self) -> String {
+        self.event.pointer_type()
+    }
+
+    fn is_primary(&self) -> bool {
+        self.event.is_primary()
     }
 
     fn as_any(&self) -> &dyn std::any::Any {
@@ -23,13 +54,7 @@ impl HasWheelData for Synthetic<WheelEvent> {
     }
 }
 
-impl HasMouseData for Synthetic<WheelEvent> {
-    fn as_any(&self) -> &dyn std::any::Any {
-        &self.event
-    }
-}
-
-impl InteractionLocation for Synthetic<WheelEvent> {
+impl InteractionLocation for Synthetic<PointerEvent> {
     fn client_coordinates(&self) -> ClientPoint {
         ClientPoint::new(self.event.client_x().into(), self.event.client_y().into())
     }
@@ -43,13 +68,13 @@ impl InteractionLocation for Synthetic<WheelEvent> {
     }
 }
 
-impl InteractionElementOffset for Synthetic<WheelEvent> {
+impl InteractionElementOffset for Synthetic<PointerEvent> {
     fn element_coordinates(&self) -> ElementPoint {
         ElementPoint::new(self.event.offset_x().into(), self.event.offset_y().into())
     }
 }
 
-impl ModifiersInteraction for Synthetic<WheelEvent> {
+impl ModifiersInteraction for Synthetic<PointerEvent> {
     fn modifiers(&self) -> Modifiers {
         let mut modifiers = Modifiers::empty();
 
@@ -70,8 +95,8 @@ impl ModifiersInteraction for Synthetic<WheelEvent> {
     }
 }
 
-impl PointerInteraction for Synthetic<WheelEvent> {
-    fn held_buttons(&self) -> dioxus_html::input_data::MouseButtonSet {
+impl PointerInteraction for Synthetic<PointerEvent> {
+    fn held_buttons(&self) -> crate::input_data::MouseButtonSet {
         decode_mouse_button_set(self.event.buttons())
     }
 
@@ -80,11 +105,11 @@ impl PointerInteraction for Synthetic<WheelEvent> {
     }
 }
 
-impl WebEventExt for dioxus_html::WheelData {
-    type WebEvent = web_sys::WheelEvent;
+impl WebEventExt for crate::PointerData {
+    type WebEvent = web_sys::PointerEvent;
 
     #[inline(always)]
-    fn try_as_web_event(&self) -> Option<Self::WebEvent> {
-        self.downcast::<web_sys::WheelEvent>().cloned()
+    fn try_as_web_event(&self) -> Option<web_sys::PointerEvent> {
+        self.downcast::<web_sys::PointerEvent>().cloned()
     }
 }

@@ -1,13 +1,13 @@
 use super::{Synthetic, WebEventExt};
-use dioxus_html::HasToggleData;
+use crate::HasMediaData;
 
-impl HasToggleData for Synthetic<web_sys::Event> {
+impl HasMediaData for Synthetic<web_sys::Event> {
     fn as_any(&self) -> &dyn std::any::Any {
         &self.event
     }
 }
 
-impl WebEventExt for dioxus_html::ToggleData {
+impl WebEventExt for crate::MediaData {
     type WebEvent = web_sys::Event;
 
     #[inline(always)]

@@ -1,6 +1,6 @@
 use std::{future::Future, pin::Pin};
 
-use dioxus_html::{
+use crate::{
     MountedData, MountedError, MountedResult,
     geometry::euclid::{Point2D, Size2D},
 };
@@ -8,19 +8,17 @@ use wasm_bindgen::JsCast;
 
 use super::{Synthetic, WebEventExt};
 
-impl dioxus_html::RenderedElementBacking for Synthetic<web_sys::Element> {
+impl crate::RenderedElementBacking for Synthetic<web_sys::Element> {
     fn get_scroll_offset(
         &self,
     ) -> std::pin::Pin<
         Box<
-            dyn std::future::Future<
-                    Output = dioxus_html::MountedResult<dioxus_html::geometry::PixelsVector2D>,
-                >,
+            dyn std::future::Future<Output = crate::MountedResult<crate::geometry::PixelsVector2D>>,
         >,
     > {
         let left = self.event.scroll_left();
         let top = self.event.scroll_top();
-        let result = Ok(dioxus_html::geometry::PixelsVector2D::new(
+        let result = Ok(crate::geometry::PixelsVector2D::new(
             left as f64,
             top as f64,
         ));
@@ -30,15 +28,11 @@ impl dioxus_html::RenderedElementBacking for Synthetic<web_sys::Element> {
     fn get_scroll_size(
         &self,
     ) -> std::pin::Pin<
-        Box<
-            dyn std::future::Future<
-                    Output = dioxus_html::MountedResult<dioxus_html::geometry::PixelsSize>,
-                >,
-        >,
+        Box<dyn std::future::Future<Output = crate::MountedResult<crate::geometry::PixelsSize>>>,
     > {
         let width = self.event.scroll_width();
         let height = self.event.scroll_height();
-        let result = Ok(dioxus_html::geometry::PixelsSize::new(
+        let result = Ok(crate::geometry::PixelsSize::new(
             width as f64,
             height as f64,
         ));
@@ -48,14 +42,10 @@ impl dioxus_html::RenderedElementBacking for Synthetic<web_sys::Element> {
     fn get_client_rect(
         &self,
     ) -> std::pin::Pin<
-        Box<
-            dyn std::future::Future<
-                    Output = dioxus_html::MountedResult<dioxus_html::geometry::PixelsRect>,
-                >,
-        >,
+        Box<dyn std::future::Future<Output = crate::MountedResult<crate::geometry::PixelsRect>>>,
     > {
         let rect = self.event.get_bounding_client_rect();
-        let result = Ok(dioxus_html::geometry::PixelsRect::new(
+        let result = Ok(crate::geometry::PixelsRect::new(
             Point2D::new(rect.left(), rect.top()),
             Size2D::new(rect.width(), rect.height()),
         ));
@@ -68,24 +58,24 @@ impl dioxus_html::RenderedElementBacking for Synthetic<web_sys::Element> {
 
     fn scroll_to(
         &self,
-        input_options: dioxus_html::ScrollToOptions,
-    ) -> std::pin::Pin<Box<dyn std::future::Future<Output = dioxus_html::MountedResult<()>>>> {
+        input_options: crate::ScrollToOptions,
+    ) -> std::pin::Pin<Box<dyn std::future::Future<Output = crate::MountedResult<()>>>> {
         let options = web_sys::ScrollIntoViewOptions::new();
         options.set_behavior(match input_options.behavior {
-            dioxus_html::ScrollBehavior::Instant => web_sys::ScrollBehavior::Instant,
-            dioxus_html::ScrollBehavior::Smooth => web_sys::ScrollBehavior::Smooth,
+            crate::ScrollBehavior::Instant => web_sys::ScrollBehavior::Instant,
+            crate::ScrollBehavior::Smooth => web_sys::ScrollBehavior::Smooth,
         });
         options.set_block(match input_options.vertical {
-            dioxus_html::ScrollLogicalPosition::Start => web_sys::ScrollLogicalPosition::Start,
-            dioxus_html::ScrollLogicalPosition::Center => web_sys::ScrollLogicalPosition::Center,
-            dioxus_html::ScrollLogicalPosition::End => web_sys::ScrollLogicalPosition::End,
-            dioxus_html::ScrollLogicalPosition::Nearest => web_sys::ScrollLogicalPosition::Nearest,
+            crate::ScrollLogicalPosition::Start => web_sys::ScrollLogicalPosition::Start,
+            crate::ScrollLogicalPosition::Center => web_sys::ScrollLogicalPosition::Center,
+            crate::ScrollLogicalPosition::End => web_sys::ScrollLogicalPosition::End,
+            crate::ScrollLogicalPosition::Nearest => web_sys::ScrollLogicalPosition::Nearest,
         });
         options.set_inline(match input_options.horizontal {
-            dioxus_html::ScrollLogicalPosition::Start => web_sys::ScrollLogicalPosition::Start,
-            dioxus_html::ScrollLogicalPosition::Center => web_sys::ScrollLogicalPosition::Center,
-            dioxus_html::ScrollLogicalPosition::End => web_sys::ScrollLogicalPosition::End,
-            dioxus_html::ScrollLogicalPosition::Nearest => web_sys::ScrollLogicalPosition::Nearest,
+            crate::ScrollLogicalPosition::Start => web_sys::ScrollLogicalPosition::Start,
+            crate::ScrollLogicalPosition::Center => web_sys::ScrollLogicalPosition::Center,
+            crate::ScrollLogicalPosition::End => web_sys::ScrollLogicalPosition::End,
+            crate::ScrollLogicalPosition::Nearest => web_sys::ScrollLogicalPosition::Nearest,
         });
         self.event
             .scroll_into_view_with_scroll_into_view_options(&options);
@@ -95,17 +85,17 @@ impl dioxus_html::RenderedElementBacking for Synthetic<web_sys::Element> {
 
     fn scroll(
         &self,
-        coordinates: dioxus_html::geometry::PixelsVector2D,
-        behavior: dioxus_html::ScrollBehavior,
-    ) -> std::pin::Pin<Box<dyn std::future::Future<Output = dioxus_html::MountedResult<()>>>> {
+        coordinates: crate::geometry::PixelsVector2D,
+        behavior: crate::ScrollBehavior,
+    ) -> std::pin::Pin<Box<dyn std::future::Future<Output = crate::MountedResult<()>>>> {
         let options = web_sys::ScrollToOptions::new();
         options.set_top(coordinates.y);
         options.set_left(coordinates.x);
         match behavior {
-            dioxus_html::ScrollBehavior::Instant => {
+            crate::ScrollBehavior::Instant => {
                 options.set_behavior(web_sys::ScrollBehavior::Instant);
             }
-            dioxus_html::ScrollBehavior::Smooth => {
+            crate::ScrollBehavior::Smooth => {
                 options.set_behavior(web_sys::ScrollBehavior::Smooth);
             }
         }
@@ -117,7 +107,7 @@ impl dioxus_html::RenderedElementBacking for Synthetic<web_sys::Element> {
     fn set_focus(
         &self,
         focus: bool,
-    ) -> std::pin::Pin<Box<dyn std::future::Future<Output = dioxus_html::MountedResult<()>>>> {
+    ) -> std::pin::Pin<Box<dyn std::future::Future<Output = crate::MountedResult<()>>>> {
         #[derive(Debug)]
         struct FocusError(wasm_bindgen::JsValue);
 
@@ -133,14 +123,13 @@ impl dioxus_html::RenderedElementBacking for Synthetic<web_sys::Element> {
             .event
             .dyn_ref::<web_sys::HtmlElement>()
             .ok_or_else(|| {
-                dioxus_html::MountedError::OperationFailed(Box::new(FocusError(
+                crate::MountedError::OperationFailed(Box::new(FocusError(
                     self.event.clone().into(),
                 )))
             })
             .and_then(|e| {
-                (if focus { e.focus() } else { e.blur() }).map_err(|err| {
-                    dioxus_html::MountedError::OperationFailed(Box::new(FocusError(err)))
-                })
+                (if focus { e.focus() } else { e.blur() })
+                    .map_err(|err| crate::MountedError::OperationFailed(Box::new(FocusError(err))))
             });
         Box::pin(async { result })
     }

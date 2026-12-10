@@ -13,10 +13,9 @@ use futures_util::{FutureExt, StreamExt, pin_mut, select};
 mod cfg;
 mod dom;
 
-mod events;
 pub mod launch;
 mod mutations;
-pub use events::*;
+pub use dioxus_html::web::{WebDataTransfer, WebEventExt, WebFileData, WebFileExt};
 
 #[cfg(feature = "document")]
 mod document;
@@ -26,12 +25,6 @@ mod history;
 pub use document::WebDocument;
 #[cfg(feature = "document")]
 pub use history::{HashHistory, WebHistory};
-
-mod files;
-pub use files::*;
-
-mod data_transfer;
-pub use data_transfer::*;
 
 #[cfg(all(feature = "devtools", debug_assertions))]
 mod devtools;

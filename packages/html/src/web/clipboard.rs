@@ -1,7 +1,7 @@
-use dioxus_html::{DataTransfer, FileData, HasClipboardData, HasDataTransferData, HasFileData};
+use crate::{DataTransfer, FileData, HasClipboardData, HasDataTransferData, HasFileData};
 use web_sys::ClipboardEvent;
 
-use crate::WebDataTransfer;
+use super::WebDataTransfer;
 
 use super::WebEventExt;
 
@@ -38,7 +38,7 @@ impl HasFileData for WebClipboardData {
     }
 }
 
-impl WebEventExt for dioxus_html::ClipboardData {
+impl WebEventExt for crate::ClipboardData {
     type WebEvent = web_sys::ClipboardEvent;
 
     #[inline(always)]

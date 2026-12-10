@@ -1,4 +1,4 @@
-use dioxus_html::HasFocusData;
+use crate::HasFocusData;
 
 use super::{Synthetic, WebEventExt};
 
@@ -8,7 +8,7 @@ impl HasFocusData for Synthetic<web_sys::FocusEvent> {
     }
 }
 
-impl WebEventExt for dioxus_html::FocusData {
+impl WebEventExt for crate::FocusData {
     type WebEvent = web_sys::FocusEvent;
 
     #[inline(always)]

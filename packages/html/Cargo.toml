@@ -30,6 +30,57 @@ rustversion = { workspace = true }
 euclid = "0.22.14"
 enumset = "1.1.6"
 bytes = { workspace = true }
+wasm-bindgen = { workspace = true, optional = true }
+wasm-bindgen-futures = { workspace = true, optional = true }
+send_wrapper = { workspace = true, optional = true, features = ["futures"] }
+
+[dependencies.web-sys]
+workspace = true
+optional = true
+features = [
+    "AnimationEvent",
+    "ClipboardEvent",
+    "CompositionEvent",
+    "CustomEvent",
+    "DataTransfer",
+    "DataTransferItem",
+    "DataTransferItemList",
+    "Document",
+    "DomRect",
+    "DomRectReadOnly",
+    "DragEvent",
+    "Element",
+    "Event",
+    "EventTarget",
+    "File",
+    "FileList",
+    "FileReader",
+    "FocusEvent",
+    "FormData",
+    "HtmlElement",
+    "HtmlFormElement",
+    "HtmlInputElement",
+    "HtmlSelectElement",
+    "HtmlTextAreaElement",
+    "InputEvent",
+    "IntersectionObserverEntry",
+    "KeyboardEvent",
+    "MouseEvent",
+    "PointerEvent",
+    "ResizeObserverEntry",
+    "ResizeObserverSize",
+    "ScrollBehavior",
+    "ScrollIntoViewOptions",
+    "ScrollLogicalPosition",
+    "ScrollToOptions",
+    "Selection",
+    "Touch",
+    "TouchEvent",
+    "TouchList",
+    "TransitionEvent",
+    "WheelEvent",
+    "Window",
+]
 
 [build-dependencies]
 lazy-js-bundle = { workspace = true }
@@ -51,6 +102,14 @@ serialize = [
     "bytes/serde"
 ]
 hot-reload = ["dep:dioxus-rsx-hotreload"]
+# `web-sys` implementations of the event data traits, for the web renderer.
+web = [
+    "dep:web-sys",
+    "dep:wasm-bindgen",
+    "dep:wasm-bindgen-futures",
+    "js-sys",
+    "dep:send_wrapper",
+]
 html-to-rsx = []
 
 [package.metadata.docs.rs]

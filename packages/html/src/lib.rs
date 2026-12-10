@@ -30,6 +30,8 @@ pub use elements::HtmlCtx;
 pub use elements::{map_html_attribute_to_rsx, map_html_element_to_rsx};
 mod bubbles;
 pub mod events;
+#[cfg(feature = "web")]
+pub mod web;
 pub use bubbles::event_bubbles;
 pub(crate) mod file_data;
 pub use file_data::*;

@@ -1,13 +1,13 @@
 use super::{Synthetic, WebEventExt};
-use dioxus_html::HasCancelData;
+use crate::HasToggleData;
 
-impl HasCancelData for Synthetic<web_sys::Event> {
+impl HasToggleData for Synthetic<web_sys::Event> {
     fn as_any(&self) -> &dyn std::any::Any {
         &self.event
     }
 }
 
-impl WebEventExt for dioxus_html::CancelData {
+impl WebEventExt for crate::ToggleData {
     type WebEvent = web_sys::Event;
 
     #[inline(always)]

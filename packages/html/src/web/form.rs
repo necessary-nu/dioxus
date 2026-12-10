@@ -1,6 +1,6 @@
 use super::WebEventExt;
-use crate::WebFileData;
-use dioxus_html::{FileData, FormValue, HasFileData, HasFormData};
+use super::WebFileData;
+use crate::{FileData, FormValue, HasFileData, HasFormData};
 use js_sys::Array;
 use std::any::Any;
 use wasm_bindgen::{JsCast, prelude::wasm_bindgen};
@@ -11,7 +11,7 @@ pub(crate) struct WebFormData {
     event: Event,
 }
 
-impl WebEventExt for dioxus_html::FormData {
+impl WebEventExt for crate::FormData {
     type WebEvent = Event;
 
     #[inline(always)]
@@ -89,7 +89,7 @@ impl HasFileData for WebFormData {
             .target()
             .and_then(|t| t.dyn_into::<web_sys::HtmlInputElement>().ok())
             .and_then(|input| input.files())
-            .map(crate::files::WebFileEngine::new)
+            .map(super::files::WebFileEngine::new)
             .map(|engine| engine.to_files())
             .unwrap_or_default()
     }

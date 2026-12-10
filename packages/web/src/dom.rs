@@ -13,9 +13,8 @@ use dioxus_vdom::{ElementId, Runtime};
 use wasm_bindgen::{JsCast, closure::Closure};
 use web_sys::{Event, Node};
 
-use crate::{
-    Config, WebEventConverter, event_type_matches, load_document, virtual_event_from_websys_event,
-};
+use crate::Config;
+use dioxus_html::web::{WebEventConverter, event_type_matches, virtual_event_from_websys_event};
 
 pub struct WebsysDom {
     #[allow(dead_code)]
@@ -161,4 +160,11 @@ fn walk_element_for_id(target: &Node) -> Option<(ElementId, web_sys::Element)> {
             _ => return None,
         }
     }
+}
+
+pub(crate) fn load_document() -> web_sys::Document {
+    web_sys::window()
+        .expect("should have access to the Window")
+        .document()
+        .expect("should have access to the Document")
 }

@@ -1,27 +1,30 @@
-use before_input::WebBeforeInputData;
-use clipboard::WebClipboardData;
-use dioxus_html::{
+//! `web-sys` implementations of the event data traits, used by the web renderer.
+
+use crate::{
     BeforeInputData, ClipboardData, DragData, FormData, HtmlEventConverter, ImageData,
     PlatformEventData,
 };
+use before_input::WebBeforeInputData;
+use clipboard::WebClipboardData;
 use form::WebFormData;
 use load::WebImageEvent;
 use wasm_bindgen::JsCast;
-use web_sys::{Document, Element, Event};
+use web_sys::{Element, Event};
 
 mod animation;
 mod before_input;
 mod cancel;
 mod clipboard;
 mod composition;
+mod data_transfer;
 mod drag;
 mod file;
+mod files;
 mod focus;
 mod form;
 mod keyboard;
 mod load;
 mod media;
-#[cfg(feature = "mounted")]
 mod mounted;
 mod mouse;
 mod pointer;
@@ -33,6 +36,9 @@ mod touch;
 mod transition;
 mod visible;
 mod wheel;
+
+pub use data_transfer::*;
+pub use files::*;
 
 /// A wrapper for the websys event that allows us to give it the impls from dioxus-html
 pub(crate) struct Synthetic<T: 'static> {
@@ -47,10 +53,11 @@ impl<T: 'static> Synthetic<T> {
     }
 }
 
-pub(crate) struct WebEventConverter;
+#[doc(hidden)]
+pub struct WebEventConverter;
 
 #[inline(always)]
-fn downcast_event(event: &dioxus_html::PlatformEventData) -> &GenericWebSysEvent {
+fn downcast_event(event: &crate::PlatformEventData) -> &GenericWebSysEvent {
     event
         .downcast::<GenericWebSysEvent>()
         .expect("event should be a GenericWebSysEvent")
@@ -134,21 +141,13 @@ macro_rules! with_web_event_converters {
             convert_keyboard_data(KeyboardData) => web_sys::KeyboardEvent;
             convert_media_data(MediaData) => web_sys::Event;
             convert_mounted_data(MountedData) => web_sys::Element => |event| {
-                #[cfg(feature = "mounted")]
-                {
-                    Synthetic::new(
-                        event
-                            .downcast::<web_sys::Element>()
-                            .expect("event should be a web_sys::Element")
-                            .clone(),
-                    )
-                    .into()
-                }
-                #[cfg(not(feature = "mounted"))]
-                {
-                    let _ = event;
-                    panic!("mounted events require the `mounted` feature on dioxus-web")
-                }
+                Synthetic::new(
+                    event
+                        .downcast::<web_sys::Element>()
+                        .expect("event should be a web_sys::Element")
+                        .clone(),
+                )
+                .into()
             };
             convert_mouse_data(MouseData) => web_sys::MouseEvent;
             convert_pointer_data(PointerData) => web_sys::PointerEvent;
@@ -191,14 +190,14 @@ macro_rules! expand_web_event_converter {
 
     (@method $converter:ident, $data:ident, $web_ty:ty) => {
         #[inline(always)]
-        fn $converter(&self, event: &PlatformEventData) -> dioxus_html::$data {
+        fn $converter(&self, event: &PlatformEventData) -> crate::$data {
             Synthetic::new(downcast_event(event).raw.clone().unchecked_into::<$web_ty>()).into()
         }
     };
 
     (@method $converter:ident, $data:ident, $web_ty:ty, $event:ident, $body:block) => {
         #[inline(always)]
-        fn $converter(&self, $event: &PlatformEventData) -> dioxus_html::$data $body
+        fn $converter(&self, $event: &PlatformEventData) -> crate::$data $body
     };
 }
 
@@ -220,7 +219,8 @@ macro_rules! expand_web_event_changes {
             )*
         }
     ) => {
-        pub(crate) fn event_type_matches(name: &str, event: &web_sys::Event) -> bool {
+        #[doc(hidden)]
+        pub fn event_type_matches(name: &str, event: &web_sys::Event) -> bool {
             let m = match name {
                 $(
                     $( stringify!($raw) )|* $($(| stringify!($raw_only))*)? => {
@@ -237,7 +237,7 @@ macro_rules! expand_web_event_changes {
     };
 }
 
-dioxus_html::with_html_event_groups!(expand_web_event_changes);
+crate::with_html_event_groups!(expand_web_event_changes);
 
 /// A extension trait for web-sys events that provides a way to get the event as a web-sys event.
 pub trait WebEventExt {
@@ -269,7 +269,8 @@ struct GenericWebSysEvent {
 
 // todo: some of these events are being casted to the wrong event type.
 // We need tests that simulate clicks/etc and make sure every event type works.
-pub(crate) fn virtual_event_from_websys_event(
+#[doc(hidden)]
+pub fn virtual_event_from_websys_event(
     event: web_sys::Event,
     target: Element,
 ) -> PlatformEventData {
@@ -277,11 +278,4 @@ pub(crate) fn virtual_event_from_websys_event(
         raw: event,
         element: target,
     }))
-}
-
-pub(crate) fn load_document() -> Document {
-    web_sys::window()
-        .expect("should have access to the Window")
-        .document()
-        .expect("should have access to the Document")
 }

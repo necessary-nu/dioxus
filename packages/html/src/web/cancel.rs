@@ -1,13 +1,13 @@
 use super::{Synthetic, WebEventExt};
-use dioxus_html::HasMediaData;
+use crate::HasCancelData;
 
-impl HasMediaData for Synthetic<web_sys::Event> {
+impl HasCancelData for Synthetic<web_sys::Event> {
     fn as_any(&self) -> &dyn std::any::Any {
         &self.event
     }
 }
 
-impl WebEventExt for dioxus_html::MediaData {
+impl WebEventExt for crate::CancelData {
     type WebEvent = web_sys::Event;
 
     #[inline(always)]

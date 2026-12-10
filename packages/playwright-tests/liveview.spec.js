@@ -96,3 +96,11 @@ test("url is not run as script", async ({ page }) => {
   );
   expect(Object.values(session.routes)).toContain(`/${fragment}`);
 });
+
+test("eval recv waits for a value sent later", async ({ page }) => {
+  await page.goto("http://127.0.0.1:3030");
+
+  // The page is already waiting in `dioxus.recv()` when the value arrives.
+  await page.locator("button.eval-recv-button").click();
+  await expect(page.locator("div.eval-recv-result")).toHaveText("42");
+});

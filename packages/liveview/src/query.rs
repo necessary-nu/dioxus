@@ -12,19 +12,11 @@ const DIOXUS_CODE: &str = r#"
 let dioxus = {
     recv: function () {
         return new Promise((resolve, _reject) => {
-            // Ever 50 ms check for new data
-            let timeout = setTimeout(() => {
-                let __msg = null;
-                while (true) {
-                    let __data = _message_queue.shift();
-                    if (__data) {
-                        __msg = __data;
-                        break;
-                    }
-                }
-                clearTimeout(timeout);
-                resolve(__msg);
-            }, 50);
+            if (_message_queue.pending.length > 0) {
+                resolve(_message_queue.pending.shift());
+            } else {
+                _message_queue.waiting.push(resolve);
+            }
         });
     },
 
@@ -109,7 +101,7 @@ impl QueryEngine {
                     let _request_id = {request_id};
 
                     if (!window.{QUEUE_NAME}[{request_id}]) {{
-                        window.{QUEUE_NAME}[{request_id}] = [];
+                        window.{QUEUE_NAME}[{request_id}] = {{ pending: [], waiting: [] }};
                     }}
                     let _message_queue = window.{QUEUE_NAME}[{request_id}];
 
@@ -187,9 +179,15 @@ impl<V: DeserializeOwned> Query<V> {
             }}
 
             if (!window.{QUEUE_NAME}[{queue_id}]) {{
-                window.{QUEUE_NAME}[{queue_id}] = [];
+                window.{QUEUE_NAME}[{queue_id}] = {{ pending: [], waiting: [] }};
             }}
-            window.{QUEUE_NAME}[{queue_id}].push({data});
+            const __queue = window.{QUEUE_NAME}[{queue_id}];
+            const __value = {data};
+            if (__queue.waiting.length > 0) {{
+                __queue.waiting.shift()(__value);
+            }} else {{
+                __queue.pending.push(__value);
+            }}
             "#
         );
 
@@ -250,9 +248,7 @@ impl<V: DeserializeOwned> Drop for Query<V> {
                 window.{QUEUE_NAME} = [];
             }}
 
-            if (window.{QUEUE_NAME}[{queue_id}]) {{
-                window.{QUEUE_NAME}[{queue_id}] = [];
-            }}
+            delete window.{QUEUE_NAME}[{queue_id}];
             "#
         ));
     }

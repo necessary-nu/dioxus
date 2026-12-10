@@ -180,6 +180,81 @@ export class NativeInterpreter extends JSChannel_ {
     this.ipc.postMessage(body);
   }
 
+  // Run an operation from the host. The host never sends code: every operation names something
+  // implemented here and carries its arguments as data.
+  dispatch(op: HostOp) {
+    switch (op.op) {
+      case "head":
+        createHeadElement(op.tag, op.attributes, op.contents);
+        break;
+      case "element":
+        this.answer(op.request, () => this.queryElement(op.id, op.query));
+        break;
+    }
+  }
+
+  // Reply to a host request with what `run` returns, or with the message of what it throws.
+  answer(request: number, run: () => any) {
+    Promise.resolve()
+      .then(run)
+      .then(
+        (ok) => this.sendIpcMessage("js", { request, ok: ok ?? null }),
+        (err) => this.sendIpcMessage("js", { request, err: errorMessage(err) })
+      );
+  }
+
+  // Null tells the host the id no longer names an element; false that the element refused.
+  queryElement(id: NodeId, query: ElementQuery): any {
+    const node = this.nodes[id];
+    if (!(node instanceof Element)) {
+      return null;
+    }
+    switch (query.method) {
+      case "scrollOffset":
+        return [node.scrollLeft, node.scrollTop];
+      case "scrollSize":
+        return [node.scrollWidth, node.scrollHeight];
+      case "clientRect": {
+        const rect = node.getBoundingClientRect();
+        return { origin: [rect.x, rect.y], size: [rect.width, rect.height] };
+      }
+      case "scrollTo":
+        node.scrollIntoView({
+          behavior: query.options.behavior,
+          block: query.options.vertical,
+          inline: query.options.horizontal,
+        });
+        return true;
+      case "scroll":
+        node.scroll({ top: query.y, left: query.x, behavior: query.behavior });
+        return true;
+      case "focus":
+        if (!(node instanceof HTMLElement || node instanceof SVGElement)) {
+          return false;
+        }
+        if (query.focus) {
+          node.focus();
+        } else {
+          node.blur();
+        }
+        return true;
+      case "setPointerCapture":
+        try {
+          node.setPointerCapture(query.pointer);
+          return true;
+        } catch {
+          return false;
+        }
+      case "releasePointerCapture":
+        try {
+          node.releasePointerCapture(query.pointer);
+          return true;
+        } catch {
+          return false;
+        }
+    }
+  }
+
   scrollTo(id: NodeId, options: ScrollIntoViewOptions): boolean {
     const node = this.nodes[id];
     if (node instanceof HTMLElement) {
@@ -552,6 +627,48 @@ export class NativeInterpreter extends JSChannel_ {
 
     this.ipc.postMessage(message);
   }
+}
+
+type ElementQuery =
+  | { method: "scrollOffset" | "scrollSize" | "clientRect" }
+  | {
+      method: "scrollTo";
+      options: {
+        behavior: ScrollBehavior;
+        vertical: ScrollLogicalPosition;
+        horizontal: ScrollLogicalPosition;
+      };
+    }
+  | { method: "scroll"; x: number; y: number; behavior: ScrollBehavior }
+  | { method: "focus"; focus: boolean }
+  | { method: "setPointerCapture" | "releasePointerCapture"; pointer: number };
+
+type HostOp =
+  | {
+      op: "head";
+      tag: string;
+      attributes: [string, string][];
+      contents: string | null;
+    }
+  | { op: "element"; request: number; id: NodeId; query: ElementQuery };
+
+function createHeadElement(
+  tag: string,
+  attributes: [string, string][],
+  contents: string | null
+) {
+  const element = document.createElement(tag);
+  for (const [key, value] of attributes) {
+    element.setAttribute(key, value);
+  }
+  if (contents) {
+    element.appendChild(document.createTextNode(contents));
+  }
+  document.head.appendChild(element);
+}
+
+function errorMessage(err: any): string {
+  return err instanceof Error ? err.message : String(err);
 }
 
 type EventSyncResult = {

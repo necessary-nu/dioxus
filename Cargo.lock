@@ -3733,6 +3733,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "dioxus-js"
+version = "0.8.0-alpha.4"
+dependencies = [
+ "dioxus-html",
+ "dioxus-vdom",
+ "futures-channel",
+ "futures-util",
+ "rustc-hash 2.1.4",
+ "serde",
+ "serde_json",
+ "tracing",
+]
+
+[[package]]
 name = "dioxus-liveview"
 version = "0.8.0-alpha.4"
 dependencies = [

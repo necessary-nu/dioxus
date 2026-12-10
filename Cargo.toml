@@ -17,6 +17,7 @@ members = [
     "packages/extension",
     "packages/router",
     "packages/timers",
+    "packages/js",
     "packages/html",
     "packages/html-internal-macro",
     "packages/hooks",
@@ -139,6 +140,7 @@ dioxus-config-macro = { path = "packages/config-macro", version = "=0.8.0-alpha.
 dioxus-router = { path = "packages/router", version = "=0.8.0-alpha.4" }
 dioxus-router-macro = { path = "packages/router-macro", version = "=0.8.0-alpha.4" }
 dioxus-timers = { path = "packages/timers", version = "=0.8.0-alpha.4" }
+dioxus-js = { path = "packages/js", version = "=0.8.0-alpha.4" }
 dioxus-document = { path = "packages/document", version = "=0.8.0-alpha.4", default-features = false }
 dioxus-history = { path = "packages/history", version = "=0.8.0-alpha.4", default-features = false }
 dioxus-html = { path = "packages/html", version = "=0.8.0-alpha.4", default-features = false }

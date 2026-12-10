@@ -46,6 +46,10 @@ class IPC {
         // Ignore pongs
         if (str != "__pong__") {
           const event = JSON.parse(str);
+          if (event.op !== undefined) {
+            dispatch(event);
+            return;
+          }
           switch (event.type) {
             case "query":
               Function("Eval", `"use strict";${event.data};`)();
@@ -61,6 +65,56 @@ class IPC {
   postMessage(msg) {
     this.ws.send(msg);
   }
+}
+
+// Operations from the server. LiveView's own are handled here; the rest belong to the interpreter.
+function dispatch(op) {
+  switch (op.op) {
+    case "title":
+      document.title = op.title;
+      break;
+    case "historyInit":
+      window.interpreter.answer(op.request, () => {
+        window.addEventListener("popstate", (event) => {
+          window.interpreter.sendIpcMessage("history", {
+            route: currentRoute(),
+            state: event.state,
+          });
+        });
+        return [
+          currentRoute(),
+          history.state,
+          JSON.parse(sessionStorage.getItem("liveview")),
+          history.length,
+        ];
+      });
+      break;
+    // pushState and replaceState never fire popstate.
+    case "historyPush":
+      history.pushState(op.state, "", op.route);
+      sessionStorage.setItem("liveview", JSON.stringify(op.session));
+      break;
+    case "historyReplace":
+      history.replaceState(op.state, "", op.route);
+      sessionStorage.setItem("liveview", JSON.stringify(op.session));
+      break;
+    // back and forward fire popstate, which reports the new route.
+    case "historyBack":
+      history.back();
+      break;
+    case "historyForward":
+      history.forward();
+      break;
+    case "historyExternal":
+      location.href = op.url;
+      break;
+    default:
+      window.interpreter.dispatch(op);
+  }
+}
+
+function currentRoute() {
+  return location.pathname + location.search + location.hash;
 }
 
 main();

@@ -3759,6 +3759,7 @@ dependencies = [
  "dioxus-history",
  "dioxus-html",
  "dioxus-interpreter-js",
+ "dioxus-js",
  "dioxus-vdom",
  "futures-channel",
  "futures-util",

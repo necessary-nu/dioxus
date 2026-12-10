@@ -2,7 +2,7 @@
 
 use dioxus_html::*;
 
-use crate::element::LiveviewElement;
+use dioxus_js::bridge::BridgeElement;
 
 pub(crate) struct SerializedHtmlEventConverter;
 
@@ -96,7 +96,7 @@ impl HtmlEventConverter for SerializedHtmlEventConverter {
     }
 
     fn convert_mounted_data(&self, event: &PlatformEventData) -> MountedData {
-        event.downcast::<LiveviewElement>().cloned().unwrap().into()
+        event.downcast::<BridgeElement>().cloned().unwrap().into()
     }
 
     fn convert_mouse_data(&self, event: &PlatformEventData) -> MouseData {

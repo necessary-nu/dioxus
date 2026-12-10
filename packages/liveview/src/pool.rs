@@ -1,13 +1,14 @@
 use crate::{
     LiveViewError,
     document::init_document,
-    element::LiveviewElement,
     events::SerializedHtmlEventConverter,
+    history::PopState,
     query::{QueryEngine, QueryResult},
 };
 
 use dioxus_html::{EventData, HtmlEvent, PlatformEventData};
 use dioxus_interpreter_js::MutationState;
+use dioxus_js::bridge::{FromPage, JsBridge, JsTransport};
 use dioxus_vdom::{Element, Event, ScopeId, VirtualDom, provide_context};
 use futures_util::{SinkExt, StreamExt, pin_mut};
 use serde::Serialize;
@@ -133,9 +134,13 @@ pub async fn run(mut vdom: VirtualDom, ws: impl LiveViewSocket) -> Result<(), Li
     // Create the a proxy for query engine
     let (query_tx, mut query_rx) = tokio::sync::mpsc::unbounded_channel();
     let query_engine = QueryEngine::new(query_tx);
+    let (op_tx, mut op_rx) = tokio::sync::mpsc::unbounded_channel();
+    let bridge = JsBridge::new(SocketTransport(op_tx));
+    let (popstate_tx, popstate_rx) = tokio::sync::mpsc::unbounded_channel();
     vdom.runtime().in_scope(ScopeId::ROOT, || {
         provide_context(query_engine.clone());
-        init_document();
+        provide_context(bridge.clone());
+        init_document(bridge.clone(), popstate_rx);
     });
 
     // pin the futures so we can use select!
@@ -158,6 +163,10 @@ pub async fn run(mut vdom: VirtualDom, ws: impl LiveViewSocket) -> Result<(), Li
         Event(Box<HtmlEvent>),
         #[serde(rename = "query")]
         Query(QueryResult),
+        #[serde(rename = "js")]
+        Js(FromPage),
+        #[serde(rename = "history")]
+        History(PopState),
     }
 
     loop {
@@ -182,7 +191,7 @@ pub async fn run(mut vdom: VirtualDom, ws: impl LiveViewSocket) -> Result<(), Li
                                 IpcMessage::Event(evt) => {
                                     // Intercept the mounted event and insert a custom element type
                                     let event = if let EventData::Mounted = &evt.data {
-                                        let element = LiveviewElement::new(evt.element, query_engine.clone());
+                                        let element = bridge.element(evt.element);
                                         Event::new(
                                             Rc::new(PlatformEventData::new(Box::new(element))) as Rc<dyn Any>,
                                             evt.bubbles,
@@ -202,6 +211,8 @@ pub async fn run(mut vdom: VirtualDom, ws: impl LiveViewSocket) -> Result<(), Li
                                 IpcMessage::Query(result) => {
                                     query_engine.send(result);
                                 },
+                                IpcMessage::Js(message) => bridge.receive(message),
+                                IpcMessage::History(popstate) => _ = popstate_tx.send(popstate),
                             }
                         }
                     }
@@ -214,6 +225,10 @@ pub async fn run(mut vdom: VirtualDom, ws: impl LiveViewSocket) -> Result<(), Li
             // handle any new queries
             Some(query) = query_rx.recv() => {
                 ws.send(text_frame(&serde_json::to_string(&ClientUpdate::Query(query)).unwrap())).await?;
+            }
+
+            Some(op) = op_rx.recv() => {
+                ws.send(text_frame(&op)).await?;
             }
 
             Some(msg) = hot_reload_wait => {
@@ -244,6 +259,15 @@ pub async fn run(mut vdom: VirtualDom, ws: impl LiveViewSocket) -> Result<(), Li
         if let Some(edits) = take_edits(&mut mutations) {
             ws.send(edits).await?;
         }
+    }
+}
+
+/// Sends page operations as text frames; the client hands each one to its dispatcher.
+struct SocketTransport(tokio::sync::mpsc::UnboundedSender<String>);
+
+impl JsTransport for SocketTransport {
+    fn post(&self, message: String) {
+        _ = self.0.send(message);
     }
 }
 

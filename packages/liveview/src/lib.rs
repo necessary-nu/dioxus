@@ -6,7 +6,6 @@ mod adapters;
 #[allow(unused_imports)]
 pub use adapters::*;
 
-mod element;
 pub mod pool;
 mod query;
 use dioxus_interpreter_js::NATIVE_JS;
@@ -73,7 +72,7 @@ fn handle_edits_code() -> String {
           return;
         }
       }"#;
-    let mut interpreter = format!(
+    let interpreter = format!(
         r#"
     // Bring the sledgehammer code
     {SLEDGEHAMMER_JS}
@@ -82,18 +81,38 @@ fn handle_edits_code() -> String {
     {NATIVE_JS}
     "#
     )
-    .replace("/*POST_EVENT_SERIALIZATION*/", serialize_file_uploads)
-    .replace("export", "");
-    while let Some(import_start) = interpreter.find("import") {
-        let import_end = interpreter[import_start..]
-            .find([';', '\n'])
-            .map(|i| i + import_start)
-            .unwrap_or_else(|| interpreter.len());
-        interpreter.replace_range(import_start..import_end, "");
-    }
+    .replace("/*POST_EVENT_SERIALIZATION*/", serialize_file_uploads);
+    let interpreter = strip_exports(&interpreter);
     let main_js = include_str!("./main.js");
-    let js = format!("{interpreter}\n{main_js}");
-    js
+    format!("{interpreter}\n{main_js}")
+}
+
+/// The interpreter bundles are ES modules, but the glue runs them as one classic script. Drops each
+/// `export` keyword and `export{..};` list, and leaves identifiers that merely contain the word.
+fn strip_exports(js: &str) -> String {
+    let mut out = String::with_capacity(js.len());
+    let mut rest = js;
+    while let Some(start) = rest.find("export") {
+        let after = &rest[start + "export".len()..];
+        let at_boundary = !rest[..start]
+            .chars()
+            .next_back()
+            .is_some_and(|c| c.is_alphanumeric() || c == '_' || c == '$' || c == '.');
+        out.push_str(&rest[..start]);
+        rest = match after.chars().next() {
+            Some('{') if at_boundary => match after.find('}') {
+                Some(end) => after[end + 1..].strip_prefix(';').unwrap_or(&after[end + 1..]),
+                None => after,
+            },
+            Some(c) if at_boundary && c.is_whitespace() => after.trim_start(),
+            _ => {
+                out.push_str("export");
+                after
+            }
+        };
+    }
+    out.push_str(rest);
+    out
 }
 
 /// This script that gets injected into your app connects this page to the websocket endpoint
@@ -159,6 +178,14 @@ pub fn interpreter_glue(url_or_path: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn strip_exports_keeps_identifiers() {
+        assert_eq!(
+            strip_exports("class A{}export{A};export class B{}f(op.export,exports);"),
+            "class A{}class B{}f(op.export,exports);"
+        );
+    }
 
     #[test]
     fn interpreter_glue_quotes_the_url() {

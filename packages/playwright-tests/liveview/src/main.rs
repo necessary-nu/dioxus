@@ -22,6 +22,45 @@ fn app() -> Element {
         div { class: "style-div", color: "red", "colored text" }
         OnMounted {}
         EvalRecv {}
+        Head {}
+        MountedQueries {}
+        HistoryButtons {}
+    }
+}
+
+#[component]
+fn Head() -> Element {
+    rsx! {
+        document::Title { "LiveView title" }
+        document::Meta { name: "dioxus-test", content: "meta value" }
+    }
+}
+
+#[component]
+fn MountedQueries() -> Element {
+    let mut size = use_signal(String::new);
+    rsx! {
+        div {
+            class: "mounted-query-div",
+            style: "width: 120px; height: 30px;",
+            onmounted: move |event| async move {
+                let rect = event.get_client_rect().await.unwrap();
+                event.set_focus(true).await.unwrap();
+                size.set(format!("{}x{}", rect.width(), rect.height()));
+            },
+            "{size}"
+        }
+    }
+}
+
+#[component]
+fn HistoryButtons() -> Element {
+    rsx! {
+        button {
+            class: "history-push-button",
+            onclick: move |_| dioxus::history::history().push("/pushed?x=1#y".to_string()),
+            "push"
+        }
     }
 }
 

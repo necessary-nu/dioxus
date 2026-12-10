@@ -1,12 +1,11 @@
-use dioxus_document::Eval;
 use dioxus_history::{History, is_safe_external_url};
+use dioxus_js::bridge::JsBridge;
 use dioxus_vdom::spawn;
 use serde::{Deserialize, Serialize};
-use std::rc::Rc;
 use std::sync::{Mutex, RwLock};
 use std::{collections::BTreeMap, sync::Arc};
 
-/// A [`History`] that evaluates history through JS.
+/// A [`History`] that drives the browser's history through page operations.
 pub(crate) struct LiveviewHistory {
     action_tx: tokio::sync::mpsc::UnboundedSender<Action>,
     timeline: Arc<Mutex<Timeline>>,
@@ -19,7 +18,7 @@ struct Timeline {
 }
 
 #[derive(Serialize, Deserialize, Debug)]
-struct State {
+pub(crate) struct State {
     index: usize,
 }
 
@@ -30,12 +29,43 @@ struct Session {
     last_visited: usize,
 }
 
+/// A `popstate` the page reported: where the browser is now, and the state it restored.
+#[derive(Deserialize, Debug)]
+pub(crate) struct PopState {
+    route: String,
+    state: Option<State>,
+}
+
 enum Action {
     GoBack,
     GoForward,
     Push(String),
     Replace(String),
     External(String),
+}
+
+/// History operations for the LiveView client. `route`, `url` and `session` stay data the whole
+/// way: `route` is read from the client's URL on startup, so anyone who can get a user to open a
+/// link controls it.
+#[derive(Serialize)]
+#[serde(tag = "op", rename_all = "camelCase")]
+enum HistoryOp<'a> {
+    /// Answer `[route, history.state, stored session, history.length]` and start reporting
+    /// `popstate` events.
+    HistoryInit { request: u64 },
+    HistoryPush {
+        state: &'a State,
+        route: &'a str,
+        session: &'a Session,
+    },
+    HistoryReplace {
+        state: &'a State,
+        route: &'a str,
+        session: &'a Session,
+    },
+    HistoryBack,
+    HistoryForward,
+    HistoryExternal { url: &'a str },
 }
 
 impl Timeline {
@@ -114,80 +144,62 @@ impl Timeline {
             last_visited: self.current_index,
         }
     }
+
+    /// Record the current entry in the browser, replacing or pushing it.
+    fn sync(&self, bridge: &JsBridge, state: &State, push: bool) {
+        let route = self.current_route();
+        let session = &self.session();
+        bridge.post(&match push {
+            true => HistoryOp::HistoryPush {
+                state,
+                route,
+                session,
+            },
+            false => HistoryOp::HistoryReplace {
+                state,
+                route,
+                session,
+            },
+        });
+    }
 }
 
 impl LiveviewHistory {
-    /// Create a [`LiveviewHistory`] in the given scope.
-    /// When using a [`LiveviewHistory`] in combination with use_eval, history must be untampered with.
-    ///
-    /// # Panics
-    ///
-    /// Panics if the function is not called in a dioxus runtime with a Liveview context.
-    pub(crate) fn new(eval: Rc<dyn Fn(&str) -> Eval>) -> Self {
-        Self::new_with_initial_path(
-            "/".parse().unwrap_or_else(|err| {
-                panic!("index route does not exist:\n{}\n use LiveviewHistory::new_with_initial_path to set a custom path", err)
-            }),
-            eval
-        )
-    }
-
-    /// Create a [`LiveviewHistory`] in the given scope, starting at `initial_path`.
-    /// When using a [`LiveviewHistory`] in combination with use_eval, history must be untampered with.
-    ///
-    /// # Panics
-    ///
-    /// Panics if the function is not called in a dioxus runtime with a Liveview context.
-    fn new_with_initial_path(initial_path: String, eval: Rc<dyn Fn(&str) -> Eval>) -> Self {
+    /// Create a [`LiveviewHistory`] that starts at `/` until the page reports its URL, and follows
+    /// the `popstate` events the page reports on `popstate`.
+    pub(crate) fn new(
+        bridge: JsBridge,
+        mut popstate: tokio::sync::mpsc::UnboundedReceiver<PopState>,
+    ) -> Self {
         let (action_tx, mut action_rx) = tokio::sync::mpsc::unbounded_channel::<Action>();
 
-        let timeline = Arc::new(Mutex::new(Timeline::new(initial_path)));
+        let timeline = Arc::new(Mutex::new(Timeline::new("/".to_string())));
         let updater_callback: Arc<RwLock<Arc<dyn Fn() + Send + Sync>>> =
             Arc::new(RwLock::new(Arc::new(|| {})));
 
         // Listen to server actions
         spawn({
             let timeline = timeline.clone();
-            let create_eval = eval.clone();
+            let bridge = bridge.clone();
             async move {
-                loop {
-                    let eval = action_rx.recv().await.expect("sender to exist");
-
-                    let _ = match eval {
-                        Action::GoBack => create_eval(
-                            r#"
-                                // this triggers a PopState event
-                                history.back();
-                            "#,
-                        ),
-                        Action::GoForward => create_eval(
-                            r#"
-                                // this triggers a PopState event
-                                history.forward();
-                            "#,
-                        ),
+                while let Some(action) = action_rx.recv().await {
+                    match action {
+                        Action::GoBack => bridge.post(&HistoryOp::HistoryBack),
+                        Action::GoForward => bridge.post(&HistoryOp::HistoryForward),
                         Action::Push(route) => {
                             let mut timeline = timeline.lock().expect("unpoisoned mutex");
-                            let state = timeline.push(route.clone());
-                            create_eval(&update_history_script(
-                                HistoryMethod::Push,
-                                &state,
-                                &route,
-                                &timeline.session(),
-                            ))
+                            let state = timeline.push(route);
+                            timeline.sync(&bridge, &state, true);
                         }
                         Action::Replace(route) => {
                             let mut timeline = timeline.lock().expect("unpoisoned mutex");
-                            let state = timeline.replace(route.clone());
-                            create_eval(&update_history_script(
-                                HistoryMethod::Replace,
-                                &state,
-                                &route,
-                                &timeline.session(),
-                            ))
+                            let state = timeline.replace(route);
+                            timeline.sync(&bridge, &state, false);
                         }
-                        Action::External(url) => create_eval(&external_script(&url)),
-                    };
+                        Action::External(url) => {
+                            bridge.post(&HistoryOp::HistoryExternal { url: &url })
+                        }
+                    }
                 }
             }
         });
@@ -196,67 +208,37 @@ impl LiveviewHistory {
         spawn({
             let updater = updater_callback.clone();
             let timeline = timeline.clone();
-            let create_eval = eval.clone();
             async move {
-                let mut popstate_eval = {
-                    let init_eval = create_eval(
-                        r#"
-                        return [
-                          document.location.pathname + document.location.search + document.location.hash,
-                          history.state,
-                          JSON.parse(sessionStorage.getItem("liveview")),
-                          history.length,
-                        ];
-                    "#,
-                    ).await.expect("serializable state");
-                    let (route, state, session, depth) =
-                        serde_json::from_value::<(String, Option<State>, Option<Session>, usize)>(
-                            init_eval,
-                        )
-                        .expect("serializable state");
-                    let mut timeline = timeline.lock().expect("unpoisoned mutex");
-                    let state = timeline.init(route.clone(), state, session, depth);
-                    let script = update_history_script(
-                        HistoryMethod::Replace,
-                        &state,
-                        &route,
-                        &timeline.session(),
-                    );
-
-                    // Call the updater callback
-                    (updater.read().unwrap())();
-
-                    create_eval(&format!(
-                        r#"
-                        {script}
-
-                        window.addEventListener("popstate", (event) => {{
-                          dioxus.send([
-                            document.location.pathname + document.location.search + document.location.hash,
-                            event.state,
-                          ]);
-                        }});
-                    "#
-                    ))
+                let reply = bridge.request(|request| HistoryOp::HistoryInit { request });
+                let Ok(initial) = reply.await else {
+                    return;
                 };
-
-                loop {
-                    let event = match popstate_eval.recv().await {
-                        Ok(event) => event,
-                        Err(_) => continue,
-                    };
-                    let (route, state) = serde_json::from_value::<(String, Option<State>)>(event)
-                        .expect("serializable state");
+                let (route, state, session, depth) = match serde_json::from_value::<(
+                    String,
+                    Option<State>,
+                    Option<Session>,
+                    usize,
+                )>(initial)
+                {
+                    Ok(initial) => initial,
+                    Err(err) => {
+                        tracing::error!("The page reported an invalid history state: {err}");
+                        return;
+                    }
+                };
+                {
                     let mut timeline = timeline.lock().expect("unpoisoned mutex");
-                    let state = timeline.update(route.clone(), state);
-                    let _ = create_eval(&update_history_script(
-                        HistoryMethod::Replace,
-                        &state,
-                        &route,
-                        &timeline.session(),
-                    ));
+                    let state = timeline.init(route, state, session, depth);
+                    timeline.sync(&bridge, &state, false);
+                }
+                (updater.read().unwrap())();
 
-                    // Call the updater callback
+                while let Some(PopState { route, state }) = popstate.recv().await {
+                    {
+                        let mut timeline = timeline.lock().expect("unpoisoned mutex");
+                        let state = timeline.update(route, state);
+                        timeline.sync(&bridge, &state, false);
+                    }
                     (updater.read().unwrap())();
                 }
             }
@@ -268,45 +250,6 @@ impl LiveviewHistory {
             updater_callback,
         }
     }
-}
-
-#[derive(Clone, Copy)]
-enum HistoryMethod {
-    Push,
-    Replace,
-}
-
-/// Builds the script that records `state` and `route` in the browser's history and stores `session`.
-///
-/// Neither `pushState` nor `replaceState` fires a `popstate` event. Every value must reach the script as
-/// a JSON literal, never as raw source: `route` is read from the client's URL on startup, so anyone who
-/// can get a user to open a link controls it.
-fn update_history_script(
-    method: HistoryMethod,
-    state: &State,
-    route: &str,
-    session: &Session,
-) -> String {
-    let method = match method {
-        HistoryMethod::Push => "pushState",
-        HistoryMethod::Replace => "replaceState",
-    };
-    let state = js_literal(state);
-    let route = js_literal(route);
-    // sessionStorage holds the session's JSON text, so this is a string literal of that text.
-    let session = js_literal(&js_literal(session));
-    format!(
-        "history.{method}({state}, \"\", {route});\nsessionStorage.setItem(\"liveview\", {session});"
-    )
-}
-
-fn external_script(url: &str) -> String {
-    format!("location.href = {};", js_literal(url))
-}
-
-/// JSON is a subset of JavaScript expression syntax, so serialized values are inert literals.
-fn js_literal<T: Serialize + ?Sized>(value: &T) -> String {
-    serde_json::to_string(value).expect("history values serialize to JSON")
 }
 
 impl History for LiveviewHistory {
@@ -427,52 +370,35 @@ mod tests {
     const HOSTILE_ROUTE: &str = r#"/#');window.x="1";//\</script>"#;
 
     #[test]
-    fn history_script_quotes_every_value() {
+    fn history_ops_carry_routes_as_data() {
         let timeline = Timeline::new(HOSTILE_ROUTE.to_string());
-        let script = update_history_script(
-            HistoryMethod::Push,
-            &State { index: 0 },
-            HOSTILE_ROUTE,
-            &timeline.session(),
-        );
+        let op = serde_json::to_value(HistoryOp::HistoryPush {
+            state: &State { index: 0 },
+            route: HOSTILE_ROUTE,
+            session: &timeline.session(),
+        })
+        .unwrap();
 
         assert_eq!(
-            script,
-            r#"history.pushState({"index":0}, "", "/#');window.x=\"1\";//\\</script>");
-sessionStorage.setItem("liveview", "{\"routes\":{\"0\":\"/#');window.x=\\\"1\\\";//\\\\</script>\"},\"last_visited\":0}");"#
+            op,
+            serde_json::json!({
+                "op": "historyPush",
+                "state": { "index": 0 },
+                "route": HOSTILE_ROUTE,
+                "session": { "routes": { "0": HOSTILE_ROUTE }, "last_visited": 0 },
+            })
         );
     }
 
     #[test]
-    fn history_script_stores_the_session_json() {
+    fn stored_sessions_round_trip() {
         let timeline = Timeline::new(HOSTILE_ROUTE.to_string());
-        let script = update_history_script(
-            HistoryMethod::Replace,
-            &State { index: 0 },
-            HOSTILE_ROUTE,
-            &timeline.session(),
-        );
-
-        let stored = script
-            .lines()
-            .nth(1)
-            .and_then(|line| line.strip_prefix(r#"sessionStorage.setItem("liveview", "#))
-            .and_then(|line| line.strip_suffix(");"))
-            .expect("script stores the session");
-        let stored: String = serde_json::from_str(stored).unwrap();
+        let stored = serde_json::to_string(&timeline.session()).unwrap();
         let session: Session = serde_json::from_str(&stored).unwrap();
         assert_eq!(
             session.routes,
             BTreeMap::from([(0, HOSTILE_ROUTE.to_string())])
         );
         assert_eq!(session.last_visited, 0);
-    }
-
-    #[test]
-    fn external_script_quotes_the_url() {
-        assert_eq!(
-            external_script(r#"https://example.com/";alert(1);//"#),
-            r#"location.href = "https://example.com/\";alert(1);//";"#
-        );
     }
 }

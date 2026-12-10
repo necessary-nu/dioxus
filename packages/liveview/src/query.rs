@@ -162,11 +162,6 @@ pub(crate) struct Query<V: DeserializeOwned> {
 }
 
 impl<V: DeserializeOwned> Query<V> {
-    /// Resolve the query
-    pub async fn resolve(mut self) -> Result<V, QueryError> {
-        V::deserialize(self.result().await?).map_err(QueryError::Deserialize)
-    }
-
     /// Send a message to the query
     pub fn send<S: ToString>(&self, message: S) -> Result<(), QueryError> {
         let queue_id = self.id;
@@ -207,16 +202,6 @@ impl<V: DeserializeOwned> Query<V> {
         self.receiver
             .poll_recv(cx)
             .map(|result| result.ok_or(QueryError::Recv(RecvError::Closed)))
-    }
-
-    /// Receive the result of the query
-    pub async fn result(&mut self) -> Result<Value, QueryError> {
-        match self.return_receiver.take() {
-            Some(receiver) => receiver
-                .await
-                .map_err(|_| QueryError::Recv(RecvError::Closed)),
-            None => Err(QueryError::Finished),
-        }
     }
 
     /// Poll the query for a result
@@ -261,8 +246,6 @@ pub enum QueryError {
     Recv(RecvError),
     #[error("Error sending message to query: {0}")]
     Send(String),
-    #[error("Error deserializing query result: {0}")]
-    Deserialize(serde_json::Error),
     #[error("Query has already been resolved")]
     Finished,
 }

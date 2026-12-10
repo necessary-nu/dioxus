@@ -1,14 +1,13 @@
-use dioxus_document::{
-    Document, Eval, EvalError, Evaluator, LinkProps, MetaProps, ScriptProps, StyleProps,
-    create_element_in_head,
-};
+use dioxus_document::{Document, Eval, EvalError, Evaluator};
 use dioxus_history::History;
+use dioxus_js::bridge::JsBridge;
 use dioxus_vdom::ScopeId;
 use dioxus_vdom::queue_effect;
 use generational_box::{AnyStorage, GenerationalBox, UnsyncStorage};
+use serde::Serialize;
 use std::rc::Rc;
 
-use crate::history::LiveviewHistory;
+use crate::history::{LiveviewHistory, PopState};
 use crate::query::{Query, QueryEngine};
 
 /// Represents a liveview-target's JavaScript evaluator.
@@ -64,25 +63,35 @@ impl Evaluator for LiveviewEvaluator {
     }
 }
 
-/// Provides the LiveviewDocument through [`dioxus_vdom::Runtime::provide_context`].
-pub fn init_document() {
+/// Provides the LiveviewDocument and LiveviewHistory through [`dioxus_vdom::Runtime::provide_context`].
+pub(crate) fn init_document(
+    bridge: JsBridge,
+    popstate: tokio::sync::mpsc::UnboundedReceiver<PopState>,
+) {
     let rt = dioxus_vdom::Runtime::current();
     let query = rt.consume_context::<QueryEngine>(ScopeId::ROOT).unwrap();
     let provider: Rc<dyn Document> = Rc::new(LiveviewDocument {
-        query: query.clone(),
+        query,
+        bridge: bridge.clone(),
     });
     rt.provide_context(ScopeId::ROOT, provider);
-    let history = LiveviewHistory::new(Rc::new(move |script: &str| {
-        Eval::new(LiveviewEvaluator::create(query.clone(), script.to_string()))
-    }));
-    let history: Rc<dyn History> = Rc::new(history);
+    let history: Rc<dyn History> = Rc::new(LiveviewHistory::new(bridge, popstate));
     rt.provide_context(ScopeId::ROOT, history);
+}
+
+/// LiveView's own operations for the page's dispatcher, alongside the shared ones in
+/// [`dioxus_js::bridge`].
+#[derive(Serialize)]
+#[serde(tag = "op", rename_all = "camelCase")]
+enum LiveviewOp<'a> {
+    Title { title: &'a str },
 }
 
 /// Reprints the liveview-target's provider of evaluators.
 #[derive(Clone)]
 pub struct LiveviewDocument {
     query: QueryEngine,
+    bridge: JsBridge,
 }
 
 impl Document for LiveviewDocument {
@@ -90,52 +99,31 @@ impl Document for LiveviewDocument {
         Eval::new(LiveviewEvaluator::create(self.query.clone(), js))
     }
 
-    /// Set the title of the document
     fn set_title(&self, title: String) {
-        let myself = self.clone();
-        queue_effect(move || {
-            let title = serde_json::to_string(&title).expect("strings serialize to JSON");
-            myself.eval(format!("document.title = {title};"));
-        });
+        let bridge = self.bridge.clone();
+        queue_effect(move || bridge.post(&LiveviewOp::Title { title: &title }));
     }
 
-    /// Create a new meta tag in the head
-    fn create_meta(&self, props: MetaProps) {
-        let myself = self.clone();
+    fn create_head_element(
+        &self,
+        name: &str,
+        attributes: &[(&str, String)],
+        contents: Option<String>,
+    ) {
+        let bridge = self.bridge.clone();
+        let name = name.to_string();
+        let attributes: Vec<_> = attributes
+            .iter()
+            .map(|(key, value)| (key.to_string(), value.clone()))
+            .collect();
+        // Head elements are created after the render that declared them commits, so a suspended
+        // component never adds them.
         queue_effect(move || {
-            myself.eval(create_element_in_head("meta", &props.attributes(), None));
-        });
-    }
-
-    /// Create a new script tag in the head
-    fn create_script(&self, props: ScriptProps) {
-        let myself = self.clone();
-        queue_effect(move || {
-            myself.eval(create_element_in_head(
-                "script",
-                &props.attributes(),
-                props.script_contents().ok(),
-            ));
-        });
-    }
-
-    /// Create a new style tag in the head
-    fn create_style(&self, props: StyleProps) {
-        let myself = self.clone();
-        queue_effect(move || {
-            myself.eval(create_element_in_head(
-                "style",
-                &props.attributes(),
-                props.style_contents().ok(),
-            ));
-        });
-    }
-
-    /// Create a new link tag in the head
-    fn create_link(&self, props: LinkProps) {
-        let myself = self.clone();
-        queue_effect(move || {
-            myself.eval(create_element_in_head("link", &props.attributes(), None));
+            let attributes: Vec<_> = attributes
+                .iter()
+                .map(|(key, value)| (key.as_str(), value.clone()))
+                .collect();
+            bridge.create_head_element(&name, &attributes, contents.as_deref());
         });
     }
 }

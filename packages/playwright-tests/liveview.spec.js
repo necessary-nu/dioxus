@@ -104,3 +104,41 @@ test("eval recv waits for a value sent later", async ({ page }) => {
   await page.locator("button.eval-recv-button").click();
   await expect(page.locator("div.eval-recv-result")).toHaveText("42");
 });
+
+test("title and head elements", async ({ page }) => {
+  await page.goto("http://127.0.0.1:3030");
+
+  await expect(page).toHaveTitle("LiveView title");
+  await expect(page.locator('meta[name="dioxus-test"]')).toHaveAttribute(
+    "content",
+    "meta value",
+  );
+});
+
+test("mounted queries", async ({ page }) => {
+  await page.goto("http://127.0.0.1:3030");
+
+  await expect(page.locator("div.mounted-query-div")).toHaveText("120x30");
+});
+
+test("history push and back", async ({ page }) => {
+  await page.goto("http://127.0.0.1:3030");
+  await expect
+    .poll(() => page.evaluate(() => sessionStorage.getItem("liveview")))
+    .not.toBeNull();
+
+  await page.locator("button.history-push-button").click();
+  await expect(page).toHaveURL("http://127.0.0.1:3030/pushed?x=1#y");
+
+  await page.goBack();
+  await expect(page).toHaveURL("http://127.0.0.1:3030/");
+  // The server records the popstate the page reported.
+  await expect
+    .poll(async () => {
+      const session = await page.evaluate(() =>
+        JSON.parse(sessionStorage.getItem("liveview")),
+      );
+      return session.routes[session.last_visited];
+    })
+    .toBe("/");
+});

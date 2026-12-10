@@ -27,6 +27,13 @@ export class NativeInterpreter extends JSChannel_ {
   kickStylesheets: boolean;
   queuedBytes: ArrayBuffer[] = [];
 
+  // Where the host serves binding modules, by id.
+  jsModuleBase: string;
+  jsHandles = new Map<number, () => void>();
+  jsReceivers = new Map<number, BindingReceiver>();
+  jsSenders = new Set<number>();
+  nextJsHandle = 0;
+
   // eventually we want to remove liveview and build it into the server-side-events of fullstack
   // however, for now we need to support it since WebSockets in fullstack doesn't exist yet
   liveview: boolean;
@@ -35,6 +42,7 @@ export class NativeInterpreter extends JSChannel_ {
     super();
     this.baseUri = baseUri;
     this.eventsPath = `${baseUri}/__events`;
+    this.jsModuleBase = `${baseUri}/__dioxus/js/`;
     this.kickStylesheets = false;
     this.headless = headless;
   }
@@ -190,6 +198,23 @@ export class NativeInterpreter extends JSChannel_ {
       case "element":
         this.answer(op.request, () => this.queryElement(op.id, op.query));
         break;
+      case "call":
+        this.answer(op.request, () => this.callBinding(op));
+        break;
+      case "push":
+        this.bindingReceiver(op.channel).push(op.value);
+        break;
+      case "close":
+        this.jsSenders.delete(op.channel);
+        this.jsReceivers.get(op.channel)?.close();
+        this.jsReceivers.delete(op.channel);
+        break;
+      case "dispose": {
+        const dispose = this.jsHandles.get(op.handle);
+        this.jsHandles.delete(op.handle);
+        dispose?.();
+        break;
+      }
       case "waitForEdits":
         this.waitForRequest(op.path, op.key);
         break;
@@ -225,6 +250,50 @@ export class NativeInterpreter extends JSChannel_ {
         (ok) => this.sendIpcMessage("js", { request, ok: ok ?? null }),
         (err) => this.sendIpcMessage("js", { request, err: errorMessage(err) })
       );
+  }
+
+  async callBinding(op: Extract<HostOp, { op: "call" }>) {
+    const module = await import(`${this.jsModuleBase}${op.module}.js`);
+    const args = op.args.map((arg) => this.bindingArg(arg));
+    const result = await module[op.export](...args);
+    // A returned function is the binding's cleanup, run when Rust drops its handle.
+    if (typeof result === "function") {
+      const handle = this.nextJsHandle++;
+      this.jsHandles.set(handle, result);
+      return { handle };
+    }
+    return { value: result ?? null };
+  }
+
+  bindingArg(arg: BindingArg): any {
+    if ("value" in arg) {
+      return arg.value;
+    }
+    if ("element" in arg) {
+      return this.nodes[arg.element];
+    }
+    if ("sender" in arg) {
+      const channel = arg.sender;
+      this.jsSenders.add(channel);
+      return {
+        send: (value: any) => {
+          if (this.jsSenders.has(channel)) {
+            this.sendIpcMessage("js", { channel, value: value ?? null });
+          }
+        },
+      };
+    }
+    return this.bindingReceiver(arg.receiver).handle;
+  }
+
+  // Values can arrive before the call that hands the receiver to the binding.
+  bindingReceiver(channel: number): BindingReceiver {
+    let receiver = this.jsReceivers.get(channel);
+    if (receiver === undefined) {
+      receiver = new BindingReceiver();
+      this.jsReceivers.set(channel, receiver);
+    }
+    return receiver;
   }
 
   // Null tells the host the id no longer names an element; false that the element refused.
@@ -569,6 +638,47 @@ type ElementQuery =
   | { method: "focus"; focus: boolean }
   | { method: "setPointerCapture" | "releasePointerCapture"; pointer: number };
 
+type BindingArg =
+  | { value: any }
+  | { element: NodeId }
+  | { sender: number }
+  | { receiver: number };
+
+// What a binding sees for a JsReceiver: `recv()` resolves with the next value, or undefined once
+// Rust drops the sink.
+class BindingReceiver {
+  pending: any[] = [];
+  waiting: ((value: any) => void)[] = [];
+  closed = false;
+  handle = { recv: () => this.recv() };
+
+  recv(): Promise<any> {
+    if (this.pending.length > 0) {
+      return Promise.resolve(this.pending.shift());
+    }
+    if (this.closed) {
+      return Promise.resolve(undefined);
+    }
+    return new Promise((resolve) => this.waiting.push(resolve));
+  }
+
+  push(value: any) {
+    const waiter = this.waiting.shift();
+    if (waiter) {
+      waiter(value);
+    } else {
+      this.pending.push(value);
+    }
+  }
+
+  close() {
+    this.closed = true;
+    for (const waiter of this.waiting.splice(0)) {
+      waiter(undefined);
+    }
+  }
+}
+
 type HostOp =
   | {
       op: "head";
@@ -577,6 +687,16 @@ type HostOp =
       contents: string | null;
     }
   | { op: "element"; request: number; id: NodeId; query: ElementQuery }
+  | {
+      op: "call";
+      request: number;
+      module: string;
+      export: string;
+      args: BindingArg[];
+    }
+  | { op: "push"; channel: number; value: any }
+  | { op: "close"; channel: number }
+  | { op: "dispose"; handle: number }
   | { op: "waitForEdits"; path: string; key: string }
   | { op: "kickStylesheets" }
   | {

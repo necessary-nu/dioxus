@@ -4,10 +4,11 @@ use crate::{LiveViewError, LiveViewSocket, LiveviewRouter, interpreter_glue};
 use axum::{
     Router,
     extract::{
-        WebSocketUpgrade,
+        Path, WebSocketUpgrade,
         ws::{Message, WebSocket},
     },
-    response::Html,
+    http::{StatusCode, header},
+    response::{Html, IntoResponse, Response},
     routing::*,
 };
 use futures_util::{SinkExt, StreamExt};
@@ -33,6 +34,16 @@ async fn transform_tx(message: Vec<u8>) -> Result<Message, axum::Error> {
     Ok(Message::Binary(message.into()))
 }
 
+/// Serve the JavaScript module of a `#[js]` binding, for routers that do not use
+/// [`LiveviewRouter`]. Mount it at `__dioxus/js/{file}` next to the websocket route: for a
+/// websocket at `/app/ws`, at `/app/__dioxus/js/{file}`.
+pub async fn serve_js_module(Path(file): Path<String>) -> Response {
+    match dioxus_js::bridge::module_source(&file) {
+        Some(source) => ([(header::CONTENT_TYPE, "text/javascript")], source).into_response(),
+        None => StatusCode::NOT_FOUND.into_response(),
+    }
+}
+
 impl LiveviewRouter for Router {
     fn create_default_liveview_router() -> Self {
         Router::new()
@@ -45,7 +56,12 @@ impl LiveviewRouter for Router {
     ) -> Self {
         let view = crate::LiveViewPool::new();
 
-        let ws_path = format!("{}/ws", route.trim_start_matches('/'));
+        let prefix = match route.trim_matches('/') {
+            "" => String::new(),
+            route => format!("/{route}"),
+        };
+        let ws_path = format!("{prefix}/ws");
+        let module_path = format!("{prefix}/__dioxus/js/{{file}}");
         let title = crate::app_title();
 
         let index_page_with_glue = move |glue: &str| {
@@ -81,6 +97,7 @@ impl LiveviewRouter for Router {
                 })
             }),
         )
+        .route(&module_path, get(serve_js_module))
         .route(
             &route,
             get(move || async move { index_page_with_glue(&interpreter_glue(&ws_path)) }),

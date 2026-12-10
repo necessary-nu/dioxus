@@ -142,3 +142,27 @@ test("history push and back", async ({ page }) => {
     })
     .toBe("/");
 });
+
+test("js bindings", async ({ page }) => {
+  await page.goto("http://127.0.0.1:3030");
+
+  const target = page.locator("div.binding-target");
+  const results = page.locator("div.binding-result");
+  await expect(results.first()).toHaveText(
+    "div 7 12 JavaScript threw: binding failed on purpose",
+  );
+  await expect(target).toHaveAttribute("data-described", "mounted");
+  // Sent before the binding was called.
+  await expect(target).toHaveAttribute("data-command", "ready");
+
+  await target.click();
+  await expect(results.nth(1)).toHaveText("click 1");
+  await expect(target).toHaveAttribute("data-command", "clicked 1");
+
+  // Dropping the handle and the sink cleans up the page side.
+  await page.locator("button.binding-dispose").click();
+  await expect(target).toHaveAttribute("data-disposed", "true");
+  await expect(target).toHaveAttribute("data-command", "closed");
+  await target.click();
+  await expect(results).toHaveCount(2);
+});

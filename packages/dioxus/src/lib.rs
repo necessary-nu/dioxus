@@ -105,6 +105,15 @@ pub use dioxus_router as router;
 #[cfg_attr(docsrs, doc(cfg(feature = "timers")))]
 pub use dioxus_timers as timers;
 
+/// Typed bindings to JavaScript fixed at build time. See [`macro@js`].
+#[cfg(feature = "js")]
+#[cfg_attr(docsrs, doc(cfg(feature = "js")))]
+pub use dioxus_js as js;
+
+#[cfg(feature = "js")]
+#[cfg_attr(docsrs, doc(cfg(feature = "js")))]
+pub use dioxus_js::js;
+
 #[cfg(feature = "fullstack")]
 #[cfg_attr(docsrs, doc(cfg(feature = "fullstack")))]
 pub use dioxus_fullstack as fullstack;
@@ -158,6 +167,11 @@ pub mod prelude {
     #[cfg_attr(docsrs, doc(cfg(feature = "launch")))]
     #[doc(inline)]
     pub use crate::launch::*;
+
+    #[cfg(feature = "js")]
+    #[cfg_attr(docsrs, doc(cfg(feature = "js")))]
+    #[doc(inline)]
+    pub use dioxus_js::{JsError, JsHandle, JsReceiver, JsSender, JsSink, JsStream};
 
     #[cfg(feature = "launch")]
     #[cfg_attr(docsrs, doc(cfg(feature = "launch")))]

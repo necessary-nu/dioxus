@@ -25,6 +25,61 @@ fn app() -> Element {
         Head {}
         MountedQueries {}
         HistoryButtons {}
+        Bindings {}
+    }
+}
+
+#[dioxus::js("(a, b) => ({ sum: a + b, product: a * b })")]
+async fn arithmetic(a: f64, b: f64) -> Result<Arithmetic, JsError>;
+
+#[derive(serde::Deserialize)]
+struct Arithmetic {
+    sum: f64,
+    product: f64,
+}
+
+#[dioxus::js(module = "/js/bindings.js")]
+extern "C" {
+    async fn describe(element: &MountedData, label: &str) -> Result<String, JsError>;
+    async fn watch(
+        element: &MountedData,
+        clicks: JsSender<u32>,
+        commands: JsReceiver<String>,
+    ) -> Result<JsHandle, JsError>;
+    async fn fail() -> Result<(), JsError>;
+}
+
+#[component]
+fn Bindings() -> Element {
+    let mut results = use_signal(Vec::<String>::new);
+    let mut watcher = use_signal(|| None::<(JsHandle, JsSink<String>)>);
+    rsx! {
+        div {
+            class: "binding-target",
+            onmounted: move |event| async move {
+                let tag = describe(&event, "mounted").await.unwrap();
+                let Arithmetic { sum, product } = arithmetic(3.0, 4.0).await.unwrap();
+                let failed = fail().await.unwrap_err();
+                results.write().push(format!("{tag} {sum} {product} {failed}"));
+
+                let (clicks, mut click_stream) = JsSender::new();
+                let (commands, sink) = JsReceiver::new();
+                sink.send("ready".to_string()).unwrap();
+                let handle = watch(&event, clicks, commands).await.unwrap();
+                watcher.set(Some((handle, sink)));
+                while let Some(count) = click_stream.next().await {
+                    results.write().push(format!("click {count}"));
+                    if let Some((_, sink)) = &*watcher.read() {
+                        sink.send(format!("clicked {count}")).unwrap();
+                    }
+                }
+            },
+            "binding target"
+        }
+        button { class: "binding-dispose", onclick: move |_| watcher.set(None), "dispose" }
+        for result in results() {
+            div { class: "binding-result", "{result}" }
+        }
     }
 }
 
@@ -122,6 +177,10 @@ async fn main() {
                     glue = dioxus_liveview::interpreter_glue(&format!("ws://{addr}/ws"))
                 ))
             }),
+        )
+        .route(
+            "/__dioxus/js/{file}",
+            get(dioxus_liveview::serve_js_module),
         )
         .route(
             "/ws",

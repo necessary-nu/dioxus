@@ -3132,6 +3132,7 @@ dependencies = [
  "dioxus-fullstack",
  "dioxus-fullstack-macro",
  "dioxus-history",
+ "dioxus-js",
  "dioxus-liveview",
  "dioxus-logger",
  "dioxus-native",
@@ -3737,13 +3738,29 @@ name = "dioxus-js"
 version = "0.8.0-alpha.4"
 dependencies = [
  "dioxus-html",
+ "dioxus-js-macro",
  "dioxus-vdom",
  "futures-channel",
  "futures-util",
+ "js-sys",
  "rustc-hash 2.1.4",
  "serde",
+ "serde-wasm-bindgen",
  "serde_json",
+ "tokio",
  "tracing",
+ "wasm-bindgen",
+ "wasm-bindgen-futures",
+ "web-sys",
+]
+
+[[package]]
+name = "dioxus-js-macro"
+version = "0.8.0-alpha.4"
+dependencies = [
+ "proc-macro2",
+ "quote",
+ "syn 2.0.119",
 ]
 
 [[package]]
@@ -3918,6 +3935,7 @@ dependencies = [
  "axum",
  "dioxus",
  "dioxus-liveview",
+ "serde",
  "tokio",
 ]
 

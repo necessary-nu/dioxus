@@ -5,21 +5,29 @@
 //! `op` field, to the fixed dispatcher in the interpreter (`window.interpreter.dispatch`). Operations
 //! that answer carry a `request` id, and the page replies through its IPC channel with
 //! `{"method": "js", "params": {"request": id, "ok": value}}` or `{"request": id, "err": message}`.
+//! Values a binding's [`JsSender`](crate::JsSender) emits arrive the same way as
+//! `{"channel": id, "value": value}`.
+//!
+//! The JavaScript a `#[js]` binding runs is registered here when the binding is first called and
+//! served by the renderer at [`MODULE_PATH`], so the page loads it with `import()` like any other
+//! script.
 
 use std::{
     cell::{Cell, RefCell},
+    collections::BTreeMap,
     future::Future,
     pin::Pin,
     rc::{Rc, Weak},
+    sync::Mutex,
     task::{Context, Poll},
 };
 
 use dioxus_html::{
-    MountedError, MountedResult, RenderedElementBacking, ScrollBehavior,
+    MountedData, MountedError, MountedResult, RenderedElementBacking, ScrollBehavior,
     ScrollToOptions,
     geometry::{PixelsRect, PixelsSize, PixelsVector2D},
 };
-use dioxus_vdom::ElementId;
+use dioxus_vdom::{ElementId, Runtime, ScopeId};
 use futures_channel::oneshot;
 use rustc_hash::FxHashMap;
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
@@ -43,15 +51,22 @@ struct Inner {
     transport: Box<dyn JsTransport>,
     next_id: Cell<u64>,
     requests: RefCell<FxHashMap<u64, oneshot::Sender<Result<Value, JsError>>>>,
+    channels: RefCell<FxHashMap<u64, ChannelCallback>>,
 }
+
+/// Receives the values the page sends on a channel; returns false once nobody is listening.
+type ChannelCallback = Box<dyn FnMut(Value) -> bool>;
 
 /// A message the page sent back through its IPC channel under the `js` method.
 #[derive(Deserialize, Debug)]
 pub struct FromPage {
     request: Option<u64>,
+    channel: Option<u64>,
     #[serde(default)]
     ok: Value,
     err: Option<String>,
+    #[serde(default)]
+    value: Value,
 }
 
 impl JsBridge {
@@ -62,13 +77,16 @@ impl JsBridge {
                 transport: Box::new(transport),
                 next_id: Cell::new(0),
                 requests: Default::default(),
+                channels: Default::default(),
             }),
         }
     }
 
-    /// The bridge of the page the current component renders into, if its renderer has one.
+    /// The bridge of the page the current scope renders into, if its renderer has one.
     pub fn current() -> Option<Self> {
-        dioxus_vdom::try_consume_context::<Self>()
+        let runtime = Runtime::try_current()?;
+        let scope = runtime.try_current_scope_id().unwrap_or(ScopeId::ROOT);
+        runtime.consume_context::<Self>(scope)
     }
 
     /// Post an operation that does not answer.
@@ -101,6 +119,18 @@ impl JsBridge {
                 _ = sender.send(result);
             }
         }
+
+        if let Some(channel) = message.channel {
+            // The callback may post operations itself, so it runs outside the borrow.
+            let callback = self.inner.channels.borrow_mut().remove(&channel);
+            if let Some(mut callback) = callback {
+                if callback(message.value) {
+                    self.inner.channels.borrow_mut().insert(channel, callback);
+                } else {
+                    self.post(&PageOp::Close { channel });
+                }
+            }
+        }
     }
 
     /// Ask the page to append an element to `<head>`.
@@ -125,6 +155,37 @@ impl JsBridge {
         }
     }
 
+}
+
+impl JsBridge {
+    pub(crate) fn downgrade(&self) -> WeakBridge {
+        WeakBridge(Rc::downgrade(&self.inner))
+    }
+
+    pub(crate) fn next_id(&self) -> u64 {
+        self.inner.next_id()
+    }
+
+    /// Register a channel whose values the page sends with `{"channel": id, "value": ..}`. The
+    /// callback returns false once nobody is listening, which closes the channel.
+    pub(crate) fn open_channel(&self, id: u64, callback: ChannelCallback) {
+        self.inner.channels.borrow_mut().insert(id, callback);
+    }
+
+    pub(crate) fn close_channel(&self, id: u64) {
+        self.inner.channels.borrow_mut().remove(&id);
+        self.post(&PageOp::Close { channel: id });
+    }
+}
+
+/// A bridge reference that does not keep the page's state alive.
+#[derive(Clone)]
+pub(crate) struct WeakBridge(Weak<Inner>);
+
+impl WeakBridge {
+    pub(crate) fn upgrade(&self) -> Option<JsBridge> {
+        self.0.upgrade().map(|inner| JsBridge { inner })
+    }
 }
 
 impl Inner {
@@ -181,6 +242,40 @@ pub(crate) enum PageOp<'a> {
         id: usize,
         query: ElementQuery,
     },
+    Call {
+        request: u64,
+        module: String,
+        export: &'a str,
+        args: Vec<WireArg>,
+    },
+    Push {
+        channel: u64,
+        value: Value,
+    },
+    Close {
+        channel: u64,
+    },
+    Dispose {
+        handle: u64,
+    },
+}
+
+/// An argument of a binding call as it travels to the page.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) enum WireArg {
+    Value(Value),
+    Element(usize),
+    Sender(u64),
+    Receiver(u64),
+}
+
+/// What a binding call answered: a value, or a function the page kept as a handle.
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) enum CallReply {
+    Value(#[serde(default)] Value),
+    Handle(u64),
 }
 
 #[derive(Serialize)]
@@ -327,6 +422,66 @@ impl RenderedElementBacking for BridgeElement {
     }
 }
 
+/// Where renderers serve binding modules, relative to the page's base URL: a module with id `ID` is
+/// served at `{MODULE_PATH}{ID}.js` as `text/javascript`.
+pub const MODULE_PATH: &str = "__dioxus/js/";
+
+/// JavaScript a binding runs, fixed at build time.
+#[doc(hidden)]
+pub struct JsModule {
+    hash: u64,
+    source: &'static str,
+}
+
+static MODULES: Mutex<BTreeMap<u64, &'static str>> = Mutex::new(BTreeMap::new());
+
+impl JsModule {
+    #[doc(hidden)]
+    pub const fn new(source: &'static str) -> Self {
+        // FNV-1a: the id only has to tell modules apart and change when the source does.
+        let bytes = source.as_bytes();
+        let mut hash: u64 = 0xcbf29ce484222325;
+        let mut i = 0;
+        while i < bytes.len() {
+            hash ^= bytes[i] as u64;
+            hash = hash.wrapping_mul(0x100000001b3);
+            i += 1;
+        }
+        Self { hash, source }
+    }
+
+    /// Make the module servable and return its id.
+    pub(crate) fn register(&'static self) -> String {
+        MODULES
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .insert(self.hash, self.source);
+        format!("{:016x}", self.hash)
+    }
+}
+
+/// The source of the binding module requested at `{MODULE_PATH}{file}`, where `file` is `{id}.js`.
+///
+/// A module becomes available when a binding that uses it is first called, which is always before
+/// the page asks for it.
+pub fn module_source(file: &str) -> Option<&'static str> {
+    let id = file.strip_suffix(".js")?;
+    if id.len() != 16 {
+        return None;
+    }
+    let hash = u64::from_str_radix(id, 16).ok()?;
+    MODULES
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+        .get(&hash)
+        .copied()
+}
+
+/// Find the bridge element behind a `MountedData`, for passing it to a binding.
+pub(crate) fn element_id(element: &MountedData) -> Option<usize> {
+    element.downcast::<BridgeElement>().map(|el| el.id.raw())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -383,5 +538,39 @@ mod tests {
         drop(bridge);
         let result = futures_util::FutureExt::now_or_never(pending).unwrap();
         assert_eq!(result, Err(JsError::Disconnected));
+    }
+
+    #[test]
+    fn channels_close_when_their_listener_is_gone() {
+        let recorder = Recorder::default();
+        let bridge = JsBridge::new(recorder.clone());
+        let seen = Rc::new(RefCell::new(Vec::new()));
+        let channel = bridge.next_id();
+        bridge.open_channel(channel, Box::new({
+            let seen = seen.clone();
+            move |value| {
+                seen.borrow_mut().push(value);
+                seen.borrow().len() < 2
+            }
+        }));
+
+        for value in 0..3 {
+            bridge.receive(reply(serde_json::json!({ "channel": channel, "value": value })));
+        }
+
+        assert_eq!(*seen.borrow(), [serde_json::json!(0), serde_json::json!(1)]);
+        assert_eq!(
+            recorder.0.borrow().as_slice(),
+            [serde_json::json!({ "op": "close", "channel": channel })]
+        );
+    }
+
+    #[test]
+    fn module_ids_round_trip() {
+        static MODULE: JsModule = JsModule::new("export const answer = 42;");
+        let id = MODULE.register();
+        assert_eq!(module_source(&format!("{id}.js")), Some(MODULE.source));
+        assert_eq!(module_source("nope.js"), None);
+        assert_eq!(module_source(&id), None);
     }
 }

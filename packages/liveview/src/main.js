@@ -13,6 +13,7 @@ class IPC {
     window.interpreter.initialize(root);
     window.interpreter.liveview = true;
     window.interpreter.ipc = this;
+    window.interpreter.jsModuleBase = jsModuleBase(WS_ADDR);
     const ws = new WebSocket(WS_ADDR);
     ws.binaryType = "arraybuffer";
 
@@ -111,6 +112,14 @@ function dispatch(op) {
     default:
       window.interpreter.dispatch(op);
   }
+}
+
+// Binding modules are served at `__dioxus/js/` next to the websocket endpoint.
+function jsModuleBase(wsAddr) {
+  const url = new URL(wsAddr);
+  url.protocol = url.protocol === "wss:" ? "https:" : "http:";
+  url.pathname = url.pathname.replace(/[^/]*$/, "") + "__dioxus/js/";
+  return url.href;
 }
 
 function currentRoute() {

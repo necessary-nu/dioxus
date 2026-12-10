@@ -63,6 +63,10 @@ pub(super) fn desktop_handler(
         return edit_state.handle_event(request, responder);
     }
 
+    if let Some(file) = trimmed_uri.strip_prefix(dioxus_js::bridge::MODULE_PATH) {
+        return responder.respond(js_module_response(file));
+    }
+
     // If the request is asking for a file dialog, handle that, returning the list of files selected
     if trimmed_uri == "__file_dialog" {
         if let Err(err) = file_dialog_responder_sync(request, responder) {
@@ -89,6 +93,19 @@ pub(super) fn desktop_handler(
                 .unwrap(),
         ),
     }
+}
+
+/// Serve the JavaScript module of a `#[js]` binding the app has called.
+fn js_module_response(file: &str) -> Response<Vec<u8>> {
+    match dioxus_js::bridge::module_source(file) {
+        Some(source) => Response::builder()
+            .header("Content-Type", "text/javascript")
+            .body(source.as_bytes().to_vec()),
+        None => Response::builder()
+            .status(StatusCode::NOT_FOUND)
+            .body(Vec::new()),
+    }
+    .expect("static headers are valid")
 }
 
 /// Build the index.html file we use for bootstrapping a new app

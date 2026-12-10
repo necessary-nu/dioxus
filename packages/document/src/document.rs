@@ -67,7 +67,10 @@ pub trait Document: 'static {
 
     /// Set the title of the document
     fn set_title(&self, title: String) {
-        self.eval(format!("document.title = {title:?};"));
+        self.eval(format!(
+            "document.title = {};",
+            format_string_for_js(&title)
+        ));
     }
 
     /// Create a new element in the head
@@ -149,4 +152,36 @@ impl Document for NoOpDocument {
     fn create_script(&self, _: ScriptProps) {}
     fn create_style(&self, _: StyleProps) {}
     fn create_link(&self, _: LinkProps) {}
+}
+
+#[cfg(test)]
+mod tests {
+    use std::cell::RefCell;
+
+    use super::*;
+
+    #[derive(Default)]
+    struct RecordingDocument {
+        scripts: RefCell<Vec<String>>,
+    }
+
+    impl Document for RecordingDocument {
+        fn eval(&self, js: String) -> Eval {
+            self.scripts.borrow_mut().push(js);
+            NoOpDocument.eval(String::new())
+        }
+    }
+
+    #[test]
+    fn default_set_title_writes_a_js_string_literal() {
+        let document = RecordingDocument::default();
+        // Rust's `Debug` would write the NUL as `\0`, which JS reads together with the
+        // following digit as the legacy octal escape `\01`.
+        document.set_title("a\u{0}1\"\\\n</title>".to_string());
+
+        assert_eq!(
+            document.scripts.borrow().as_slice(),
+            ["document.title = \"a\u{0}1\\\"\\\\\\n</title>\";"]
+        );
+    }
 }

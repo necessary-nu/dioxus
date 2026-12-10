@@ -36,7 +36,7 @@ fn RedirectToDioxusHomepageWithoutJS() -> Element {
 
 ## Overcoming Ordering Issues
 
-Since Dioxus does not guarantee head element ordering, one can use es6 imports as a more predictable way to handle dependencies.
+Since Dioxus does not guarantee head element ordering, one can use es6 imports as a more predictable way to handle dependencies. A [`#[dioxus::js]`](https://docs.rs/dioxus/latest/dioxus/attr.js.html) binding can import the modules in order and run code once both have loaded.
 
 ```rust, ignore
 # use dioxus::prelude::*;
@@ -44,17 +44,18 @@ static HIGHLIGHT: Asset = asset!("/assets/highlight/es/highlight.min.js");
 static RUST: Asset = asset!("/assets/highlight/es/languages/rust.min.js");
 static STYLE: Asset = asset!("/assets/highlight/styles/atom-one-dark.css");
 
+#[dioxus::js(r#"async (highlight, rust) => {
+    const hljs = (await import(highlight)).default;
+    hljs.registerLanguage("rust", (await import(rust)).default);
+    hljs.highlightAll();
+}"#)]
+async fn highlight_all(highlight: String, rust: String) -> Result<(), JsCallError>;
+
 fn App() -> Element {
     rsx! {
         document::Link { rel: "stylesheet", href: STYLE }
-        document::Script {
-            type: "module",
-            r#"import hljs from "{HIGHLIGHT}";
-            import rust from "{RUST}";
-            hljs.registerLanguage('rust', rust);
-            hljs.highlightAll();"#
-        }
         pre {
+            onmounted: move |_| highlight_all(HIGHLIGHT.to_string(), RUST.to_string()),
             code {
                 class: "language-rust",
                 "fn main() {{\nprintln!(\"Hello, world!\");\n}}"

@@ -163,7 +163,14 @@ fn DocumentElements() -> Element {
             href: "https://fonts.googleapis.com/css?family=Roboto+Mono"
         }
         document::Stylesheet { id: "stylesheet-head", href: "https://fonts.googleapis.com/css?family=Roboto:300,300italic,700,700italic" }
-        document::Script { id: "script-head", async: true, "console.log('hello world');" }
+        document::Script {
+            id: "script-head",
+            async: true,
+            r#type: "application/ld+json",
+            r#"{{"@context": "https://schema.org"}}"#
+        }
+        // Inline JavaScript is refused, so this never reaches the page.
+        document::Script { id: "inline-js", "window.inlineScriptRan = true;" }
         document::Style { id: "style-head", "body {{ font-family: 'Roboto'; }}" }
     }
 }

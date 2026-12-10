@@ -162,6 +162,9 @@ test("document elements", async ({ page }) => {
   const script = page.locator("script#script-head");
   await script.waitFor({ state: "attached" });
   await expect(script).toHaveAttribute("async", "true");
+  await expect(script).toHaveAttribute("type", "application/ld+json");
+  await expect(page.locator("script#inline-js")).toHaveCount(0);
+  expect(await page.evaluate(() => window.inlineScriptRan)).toBeUndefined();
 
   const style = page.locator("style#style-head");
   await style.waitFor({ state: "attached" });

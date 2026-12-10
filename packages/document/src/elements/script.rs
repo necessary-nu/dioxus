@@ -5,7 +5,8 @@ use dioxus_vdom::{VNode, use_hook};
 #[non_exhaustive]
 #[derive(Clone, Props, PartialEq)]
 pub struct ScriptProps {
-    /// The contents of the script tag. If present, the children must be a single text node.
+    /// The contents of a data block, such as JSON-LD. If present, the children must be a single
+    /// text node, and `type` must name a data format: inline JavaScript is refused.
     pub children: Element,
     /// Scripts are deduplicated by their src attribute
     pub src: Option<String>,
@@ -59,13 +60,50 @@ impl ScriptProps {
     pub fn script_contents(&self) -> Result<String, ExtractSingleTextNodeError<'_>> {
         extract_single_text_node(&self.children)
     }
+
+    /// Whether the browser would run this script's contents rather than treat them as data.
+    pub fn is_executable(&self) -> bool {
+        self.r#type.as_deref().is_none_or(is_executable_type)
+    }
+}
+
+/// Script types the browser runs, from the HTML standard's "prepare the script element": classic
+/// JavaScript (no type, or a JavaScript MIME type), modules, import maps and speculation rules.
+/// Every other type is an inert data block.
+fn is_executable_type(r#type: &str) -> bool {
+    const JAVASCRIPT_MIME_TYPES: &[&str] = &[
+        "application/ecmascript",
+        "application/javascript",
+        "application/x-ecmascript",
+        "application/x-javascript",
+        "text/ecmascript",
+        "text/javascript",
+        "text/javascript1.0",
+        "text/javascript1.1",
+        "text/javascript1.2",
+        "text/javascript1.3",
+        "text/javascript1.4",
+        "text/javascript1.5",
+        "text/jscript",
+        "text/livescript",
+        "text/x-ecmascript",
+        "text/x-javascript",
+    ];
+    let r#type = r#type.trim().to_ascii_lowercase();
+    let essence = r#type.split(';').next().unwrap_or_default().trim();
+    r#type.is_empty()
+        || JAVASCRIPT_MIME_TYPES.contains(&essence)
+        || matches!(r#type.as_str(), "module" | "importmap" | "speculationrules")
 }
 
 /// Render a [`<script>`](https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Elements/script) tag into the head of the page.
 ///
 ///
-/// If present, the children of the script component must be a single static or formatted string. If there are more children or the children contain components, conditionals, loops, or fragments, the script will not be added.
-///
+/// Scripts load from a `src`. Inline contents are only for data blocks, whose `type` names a data
+/// format such as `application/ld+json`; the children must then be a single static or formatted
+/// string. Inline JavaScript is refused: it needs `'unsafe-inline'` in the page's Content Security
+/// Policy. Put the code in a file and load it with `src`, or call it through a
+/// [`#[dioxus::js]`](https://docs.rs/dioxus/latest/dioxus/attr.js.html) binding.
 ///
 /// Any scripts you add will be deduplicated by their `src` attribute (if present).
 ///
@@ -77,6 +115,11 @@ impl ScriptProps {
 ///         // You can use the Script component to render a script tag into the head of the page
 ///         document::Script {
 ///             src: asset!("/assets/script.js"),
+///         }
+///         // Data blocks can be inline
+///         document::Script {
+///             r#type: "application/ld+json",
+///             r#"{{"@context": "https://schema.org", "@type": "WebSite", "name": "Dioxus"}}"#
 ///         }
 ///     }
 /// }
@@ -105,9 +148,17 @@ pub fn Script(props: ScriptProps) -> Element {
         }
 
         // Make sure the props are in a valid form - they must either have a source or children
-        if let (None, Err(err)) = (&props.src, props.script_contents()) {
-            // If the script has neither contents nor src, log an error
-            err.log("Script")
+        match (&props.src, props.script_contents()) {
+            (None, Err(err)) => err.log("Script"),
+            (None, Ok(_)) if props.is_executable() => {
+                tracing::error!(
+                    "Script {{}} does not run inline JavaScript. Load it from a file with `src`, \
+                     or call it through a #[dioxus::js] binding. Inline contents are only for data \
+                     blocks with a data `type`, such as application/ld+json."
+                );
+                return;
+            }
+            _ => {}
         }
 
         document.create_script(props);
@@ -123,4 +174,34 @@ fn should_insert_script(src: &str) -> bool {
     get_or_insert_root_context::<ScriptContext>()
         .0
         .should_insert(src)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::is_executable_type;
+
+    #[test]
+    fn executable_types() {
+        for executable in [
+            "",
+            " ",
+            "text/javascript",
+            "Text/JavaScript",
+            "text/javascript; charset=utf-8",
+            "application/javascript",
+            "module",
+            "importmap",
+            "speculationrules",
+        ] {
+            assert!(is_executable_type(executable), "{executable:?}");
+        }
+        for data in [
+            "application/ld+json",
+            "application/json",
+            "text/plain",
+            "text/x-template",
+        ] {
+            assert!(!is_executable_type(data), "{data:?}");
+        }
+    }
 }

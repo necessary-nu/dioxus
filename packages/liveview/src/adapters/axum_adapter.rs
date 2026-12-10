@@ -86,13 +86,16 @@ impl LiveviewRouter for Router {
         };
 
         let app = Arc::new(app);
-        // Add an extra catch all segment to the route
-        let mut route = route.trim_matches('/').to_string();
-        if route.is_empty() {
-            route = "/{*route}".to_string();
-        } else {
-            route = format!("/{route}/{{*route}}");
-        }
+        // The catch-all serves the app's own routes; it does not match the prefix itself.
+        let root = match prefix.as_str() {
+            "" => "/".to_string(),
+            prefix => prefix.to_string(),
+        };
+        let route = format!("{prefix}/{{*route}}");
+        let index = {
+            let ws_path = ws_path.clone();
+            move || async move { index_page_with_glue(&interpreter_glue(&ws_path)) }
+        };
 
         self.route(
             &ws_path,
@@ -107,10 +110,8 @@ impl LiveviewRouter for Router {
         )
         .route(&module_path, get(serve_js_module))
         .route(&client_path, get(serve_client_js))
-        .route(
-            &route,
-            get(move || async move { index_page_with_glue(&interpreter_glue(&ws_path)) }),
-        )
+        .route(&root, get(index.clone()))
+        .route(&route, get(index))
     }
 
     async fn start(self, address: impl Into<std::net::SocketAddr>) {

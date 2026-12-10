@@ -61,7 +61,6 @@ pub struct IpcMessage {
 #[derive(Deserialize, Serialize, Debug, Clone)]
 pub enum IpcMethod<'a> {
     UserEvent,
-    Query,
     Js,
     BrowserOpen,
     Initialize,
@@ -72,7 +71,6 @@ impl IpcMessage {
     pub(crate) fn method(&self) -> IpcMethod<'_> {
         match self.method.as_str() {
             "user_event" => IpcMethod::UserEvent,
-            "query" => IpcMethod::Query,
             "js" => IpcMethod::Js,
             "browser_open" => IpcMethod::BrowserOpen,
             "initialize" => IpcMethod::Initialize,

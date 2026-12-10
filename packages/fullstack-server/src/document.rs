@@ -4,9 +4,7 @@
 
 use std::cell::RefCell;
 
-use dioxus_document::{
-    Document, Eval, LinkProps, MetaProps, NoOpDocument, ScriptProps, StyleProps,
-};
+use dioxus_document::{Document, LinkProps, MetaProps, ScriptProps, StyleProps};
 use dioxus_html::elements::prelude::*;
 use dioxus_html::*;
 use dioxus_ssr::Renderer;
@@ -84,10 +82,6 @@ impl ServerDocument {
 }
 
 impl Document for ServerDocument {
-    fn eval(&self, js: String) -> Eval {
-        NoOpDocument.eval(js)
-    }
-
     fn set_title(&self, title: String) {
         self.warn_if_streaming();
         self.0.borrow_mut().title = Some(title);

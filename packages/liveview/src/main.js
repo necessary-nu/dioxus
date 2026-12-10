@@ -46,16 +46,7 @@ class IPC {
         let str = decoder.decode(messageData);
         // Ignore pongs
         if (str != "__pong__") {
-          const event = JSON.parse(str);
-          if (event.op !== undefined) {
-            dispatch(event);
-            return;
-          }
-          switch (event.type) {
-            case "query":
-              Function("Eval", `"use strict";${event.data};`)();
-              break;
-          }
+          dispatch(JSON.parse(str));
         }
       }
     };

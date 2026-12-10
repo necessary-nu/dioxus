@@ -21,7 +21,6 @@ fn app() -> Element {
         input { value: "hello input" }
         div { class: "style-div", color: "red", "colored text" }
         OnMounted {}
-        EvalRecv {}
         Head {}
         MountedQueries {}
         HistoryButtons {}
@@ -172,26 +171,6 @@ fn HistoryButtons() -> Element {
             onclick: move |_| dioxus::history::history().push("/pushed?x=1#y".to_string()),
             "push"
         }
-    }
-}
-
-#[component]
-fn EvalRecv() -> Element {
-    let mut received = use_signal(String::new);
-    rsx! {
-        button {
-            class: "eval-recv-button",
-            onclick: move |_| async move {
-                let eval = document::eval("return (await dioxus.recv()) * 2;");
-                // Send only once `recv` is already waiting in the page.
-                tokio::time::sleep(std::time::Duration::from_millis(200)).await;
-                eval.send(21).unwrap();
-                let doubled: i32 = eval.join().await.unwrap();
-                received.set(doubled.to_string());
-            },
-            "eval recv"
-        }
-        div { class: "eval-recv-result", "{received}" }
     }
 }
 

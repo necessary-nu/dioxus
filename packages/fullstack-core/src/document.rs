@@ -22,10 +22,6 @@ impl<D> From<D> for FullstackWebDocument<D> {
 }
 
 impl<D: Document> Document for FullstackWebDocument<D> {
-    fn eval(&self, js: String) -> Eval {
-        self.document.eval(js)
-    }
-
     /// Set the title of the document
     fn set_title(&self, title: String) {
         self.document.set_title(title);

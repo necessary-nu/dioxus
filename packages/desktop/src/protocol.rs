@@ -1,7 +1,7 @@
 use std::path::PathBuf;
 
+use crate::file_upload::FileDialogRequest;
 use crate::{assets::*, webview::WebviewEdits};
-use crate::{document::NATIVE_EVAL_JS, file_upload::FileDialogRequest};
 use base64::prelude::BASE64_STANDARD;
 use dioxus_html::{SerializedFileData, SerializedFormObject};
 use dioxus_interpreter_js::NATIVE_JS;
@@ -193,10 +193,6 @@ fn module_loader(root_id: &str, headless: bool, edit_state: &WebviewEdits) -> St
         }}
         window.interpreter.waitForRequest("{edits_path}", "{expected_key}");
     }}
-</script>
-<script type="module">
-    // Include the code for eval
-    {NATIVE_EVAL_JS}
 </script>
 "#
     )

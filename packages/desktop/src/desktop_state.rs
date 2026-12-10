@@ -1,7 +1,7 @@
 use crate::{
     WeakDesktopContext, WindowConfig, assets::AssetHandlerRegistry, edits::EditWebsocket,
     event_handlers::WindowEventHandlers, file_upload::NativeFileHover, ipc::UserWindowEvent,
-    query::QueryEngine, shortcut::ShortcutRegistry, webview::PendingWebview,
+    shortcut::ShortcutRegistry, webview::PendingWebview,
 };
 use dioxus_js::bridge::{JsBridge, JsTransport};
 use dioxus_vdom::{RenderTargetId, Runtime};
@@ -94,7 +94,6 @@ pub struct DesktopWindowContext {
     pub(crate) target_id: RenderTargetId,
     pub(crate) asset_handlers: AssetHandlerRegistry,
     pub(crate) file_hover: NativeFileHover,
-    pub(crate) query: QueryEngine,
     pub(crate) js: JsBridge,
     pub(crate) close_behaviour: Cell<crate::WindowCloseBehaviour>,
     component_window_callbacks: RefCell<Option<ComponentWindowCallbacks>>,
@@ -119,7 +118,6 @@ impl DesktopWindowContext {
             target_id,
             asset_handlers,
             file_hover,
-            query: QueryEngine::default(),
             js: JsBridge::new(WebviewTransport(this)),
             close_behaviour: Cell::new(close_behaviour),
             component_window_callbacks: RefCell::new(None),

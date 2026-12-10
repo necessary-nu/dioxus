@@ -7,7 +7,6 @@ mod adapters;
 pub use adapters::*;
 
 pub mod pool;
-mod query;
 use dioxus_interpreter_js::NATIVE_JS;
 use futures_util::{SinkExt, StreamExt};
 pub use pool::*;

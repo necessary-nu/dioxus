@@ -6,7 +6,8 @@
 /// The base class that the JS channel will extend
 pub static INTERPRETER_JS: &str = include_str!("./js/core.js");
 
-/// The code explicitly for desktop/liveview that bridges the eval gap between the two
+/// The interpreter extensions for desktop and LiveView: event serialization, and the dispatcher
+/// that runs the operations their hosts send.
 pub static NATIVE_JS: &str = include_str!("./js/native.js");
 
 /// The code that handles initializing data used for fullstack data streaming

@@ -33,7 +33,6 @@ futures-util = { workspace = true, features = ["std", "async-await", "async-awai
 futures-channel = { workspace = true }
 serde_json = { workspace = true, optional = true }
 serde = { workspace = true, optional = true }
-serde-wasm-bindgen = { version = "0.6.5", optional = true }
 
 ciborium = { workspace = true, optional = true }
 gloo-timers = { workspace = true, optional = true, features = ["futures"] }
@@ -89,9 +88,6 @@ features = [
     "FormData"
 ]
 
-[build-dependencies]
-lazy-js-bundle = { workspace = true }
-
 [features]
 default = ["mounted", "devtools", "document"]
 hydrate = ["web-sys/Comment", "dep:serde", "dep:dioxus-fullstack-core"]
@@ -114,7 +110,7 @@ devtools = [
   "dep:gloo-timers",
   "dep:dioxus-devtools",
 ]
-document = ["dep:serde-wasm-bindgen", "dep:serde_json", "dep:serde", "web-sys/Location"]
+document = ["web-sys/Location"]
 
 [dev-dependencies]
 dioxus = { path = "../dioxus", default-features = true }

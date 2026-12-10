@@ -7,7 +7,7 @@ pub type DocumentContext = Arc<dyn Document>;
 
 /// A provider for document-related functionality.
 ///
-/// Provides things like a history API, a title, a way to run JS, and some other basics/essentials used
+/// Provides things like a title, head elements, global event listeners, and some other basics/essentials used
 /// by nearly every platform.
 ///
 /// An integration with some kind of navigation history.
@@ -19,9 +19,6 @@ pub type DocumentContext = Arc<dyn Document>;
 /// The described behaviors are designed to mimic a web browser, which most users should already
 /// know. Deviations might confuse them.
 pub trait Document: 'static {
-    /// Run `eval` against this document, returning an [`Eval`] that can be used to await the result.
-    fn eval(&self, js: String) -> Eval;
-
     /// Set the title of the document. Does nothing unless the renderer has a title to set.
     fn set_title(&self, _title: String) {}
 
@@ -85,31 +82,6 @@ pub trait Document: 'static {
 pub struct NoOpDocument;
 
 impl Document for NoOpDocument {
-    fn eval(&self, _: String) -> Eval {
-        let owner = generational_box::Owner::default();
-        struct NoOpEvaluator;
-        impl Evaluator for NoOpEvaluator {
-            fn poll_join(
-                &mut self,
-                _: &mut std::task::Context<'_>,
-            ) -> std::task::Poll<Result<serde_json::Value, EvalError>> {
-                std::task::Poll::Ready(Err(EvalError::Unsupported))
-            }
-
-            fn poll_recv(
-                &mut self,
-                _: &mut std::task::Context<'_>,
-            ) -> std::task::Poll<Result<serde_json::Value, EvalError>> {
-                std::task::Poll::Ready(Err(EvalError::Unsupported))
-            }
-
-            fn send(&self, _data: serde_json::Value) -> Result<(), EvalError> {
-                Err(EvalError::Unsupported)
-            }
-        }
-        Eval::new(owner.insert(Box::new(NoOpEvaluator)))
-    }
-
     fn set_title(&self, _: String) {}
     fn create_meta(&self, _: MetaProps) {}
     fn create_script(&self, _: ScriptProps) {}

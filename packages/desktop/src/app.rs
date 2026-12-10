@@ -2,7 +2,6 @@ use crate::{
     config::{Config, WindowCloseBehaviour},
     desktop_state::{DesktopAppContext, WindowCloseRequestResult},
     ipc::{DesktopOp, IpcMessage, UserWindowEvent},
-    query::QueryResult,
     waker::create_dom_waker,
     webview::WebviewInstance,
 };
@@ -307,18 +306,6 @@ impl App {
         }
 
         self.schedule_poll();
-    }
-
-    pub fn handle_query_msg(&mut self, msg: IpcMessage, id: WindowId) {
-        let Ok(result) = serde_json::from_value::<QueryResult>(msg.params()) else {
-            return;
-        };
-
-        let Some(view) = self.webviews.get(&id) else {
-            return;
-        };
-
-        view.desktop_context.query.send(result);
     }
 
     pub fn handle_js_msg(&mut self, msg: IpcMessage, id: WindowId) {

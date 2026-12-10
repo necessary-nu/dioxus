@@ -1,9 +1,5 @@
 use crate::{
-    LiveViewError,
-    document::init_document,
-    events::SerializedHtmlEventConverter,
-    history::PopState,
-    query::{QueryEngine, QueryResult},
+    LiveViewError, document::init_document, events::SerializedHtmlEventConverter, history::PopState,
 };
 
 use dioxus_html::{EventData, HtmlEvent, PlatformEventData};
@@ -11,7 +7,6 @@ use dioxus_interpreter_js::MutationState;
 use dioxus_js::bridge::{FromPage, JsBridge, JsTransport};
 use dioxus_vdom::{Element, Event, ScopeId, VirtualDom, provide_context};
 use futures_util::{SinkExt, StreamExt, pin_mut};
-use serde::Serialize;
 use std::{any::Any, rc::Rc};
 use tokio_util::task::LocalPoolHandle;
 
@@ -131,14 +126,10 @@ pub async fn run(mut vdom: VirtualDom, ws: impl LiveViewSocket) -> Result<(), Li
 
     let mut mutations = MutationState::default();
 
-    // Create the a proxy for query engine
-    let (query_tx, mut query_rx) = tokio::sync::mpsc::unbounded_channel();
-    let query_engine = QueryEngine::new(query_tx);
     let (op_tx, mut op_rx) = tokio::sync::mpsc::unbounded_channel();
     let bridge = JsBridge::new(SocketTransport(op_tx));
     let (popstate_tx, popstate_rx) = tokio::sync::mpsc::unbounded_channel();
     vdom.runtime().in_scope(ScopeId::ROOT, || {
-        provide_context(query_engine.clone());
         provide_context(bridge.clone());
         init_document(bridge.clone(), popstate_rx);
     });
@@ -161,8 +152,6 @@ pub async fn run(mut vdom: VirtualDom, ws: impl LiveViewSocket) -> Result<(), Li
     enum IpcMessage {
         #[serde(rename = "user_event")]
         Event(Box<HtmlEvent>),
-        #[serde(rename = "query")]
-        Query(QueryResult),
         #[serde(rename = "js")]
         Js(FromPage),
         #[serde(rename = "history")]
@@ -208,9 +197,6 @@ pub async fn run(mut vdom: VirtualDom, ws: impl LiveViewSocket) -> Result<(), Li
                                         evt.element,
                                     );
                                 }
-                                IpcMessage::Query(result) => {
-                                    query_engine.send(result);
-                                },
                                 IpcMessage::Js(message) => bridge.receive(message),
                                 IpcMessage::History(popstate) => _ = popstate_tx.send(popstate),
                             }
@@ -220,11 +206,6 @@ pub async fn run(mut vdom: VirtualDom, ws: impl LiveViewSocket) -> Result<(), Li
                     Some(Err(_e)) => {}
                     None => return Ok(()),
                 }
-            }
-
-            // handle any new queries
-            Some(query) = query_rx.recv() => {
-                ws.send(text_frame(&serde_json::to_string(&ClientUpdate::Query(query)).unwrap())).await?;
             }
 
             Some(op) = op_rx.recv() => {
@@ -282,11 +263,4 @@ fn take_edits(mutations: &mut MutationState) -> Option<Vec<u8>> {
     let mut bytes = vec![1];
     mutations.write_memory_into(&mut bytes);
     (bytes.len() > 1).then_some(bytes)
-}
-
-#[derive(Serialize)]
-#[serde(tag = "type", content = "data")]
-enum ClientUpdate {
-    #[serde(rename = "query")]
-    Query(String),
 }

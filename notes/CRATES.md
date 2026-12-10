@@ -57,7 +57,7 @@ The renderer-agnostic UI model. `dioxus-core` is the facade that re-exports this
 | `ssr` | `dioxus-ssr` | Render a VirtualDOM to an HTML string, with hydration markers. |
 | `html` | `dioxus-html` | HTML and SVG elements, attributes and event types for `rsx!`. |
 | `html-internal-macro` | `dioxus-html-internal-macro` | Internal macros that generate `dioxus-html`'s element, event and extension-attribute definitions. |
-| `document` | `dioxus-document` | The `Document` trait: `eval`, and head elements (`Title`, `Meta`, `Link`, `Script`, `Style`, `Stylesheet`). |
+| `document` | `dioxus-document` | The `Document` trait: head elements (`Title`, `Meta`, `Link`, `Script`, `Style`, `Stylesheet`) and global listeners (`Window`, `Document`). |
 
 ## Core libraries (7 crates)
 
@@ -71,6 +71,8 @@ Libraries built on Core that are not tied to a specific renderer.
 | `router` | `dioxus-router` | Type-safe router: `Router`, `Link`, `Outlet`, navigation, nested routes and layouts. |
 | `router-macro` | `dioxus-router-macro` | `#[derive(Routable)]`. |
 | `timers` | `dioxus-timers` | Timer hooks and `sleep`: `use_interval`, `use_timeout`, `use_debounce`. Browser timers on wasm, `tokio::time` elsewhere. Re-exported as `dioxus::timers` by the `timers` feature. Moved from `dioxus-sdk-time`. |
+| `js` | `dioxus-js` | `#[dioxus::js]` typed bindings to JavaScript fixed at build time, and the host-to-page bridge desktop and LiveView use for page operations. Re-exported as `dioxus::js` by the `js` feature. |
+| `js-macro` | `dioxus-js-macro` | The `#[js]` attribute macro. |
 | `config-macro` | `dioxus-config-macro` | `server_only!`, `client!`, `web!`, `desktop!`, `native!`, `mobile!`, `fullstack!`, `ssr!`, `liveview!`: code that is kept or dropped by enabled platform features. |
 
 ## Framework (11 crates)

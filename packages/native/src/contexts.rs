@@ -1,5 +1,5 @@
 use blitz_shell::{BlitzShellEvent, BlitzShellProxy};
-use dioxus_document::{Document, NoOpDocument};
+use dioxus_document::Document;
 use winit::window::WindowId;
 
 use crate::DioxusNativeEvent;
@@ -16,10 +16,6 @@ impl DioxusNativeDocument {
 }
 
 impl Document for DioxusNativeDocument {
-    fn eval(&self, _js: String) -> dioxus_document::Eval {
-        NoOpDocument.eval(_js)
-    }
-
     fn create_head_element(
         &self,
         name: &str,

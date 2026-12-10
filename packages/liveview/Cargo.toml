@@ -12,7 +12,6 @@ license = "MIT OR Apache-2.0"
 [dependencies]
 thiserror = { workspace = true }
 tracing = { workspace = true }
-slab = { workspace = true }
 futures-util = { workspace = true, default-features = false, features = [
     "sink",
 ] }
@@ -31,7 +30,6 @@ dioxus-vdom = { workspace = true, features = ["serialize"] }
 dioxus-interpreter-js = { workspace = true, features = ["binary-protocol"] }
 dioxus-devtools = { workspace = true, optional = true }
 dioxus-cli-config = { workspace = true }
-generational-box = { workspace = true }
 
 # axum
 axum = { workspace = true, optional = true, default-features = true, features = ["ws"] }

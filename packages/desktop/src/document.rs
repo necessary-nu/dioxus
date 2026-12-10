@@ -1,15 +1,9 @@
-use crate::{DesktopContext, WeakDesktopContext, query::Query};
-use dioxus_document::{
-    Document, Eval, EvalError, Evaluator, GlobalHandler, GlobalListener, ListenerTarget,
-};
+use crate::{DesktopContext, WeakDesktopContext};
+use dioxus_document::{Document, GlobalHandler, GlobalListener, ListenerTarget};
 use dioxus_vdom::queue_effect;
 
-use generational_box::{AnyStorage, GenerationalBox, UnsyncStorage};
-
-/// Code for the Dioxus channel used to communicate between the dioxus and javascript code
-pub const NATIVE_EVAL_JS: &str = include_str!("./js/native_eval.js");
-
-/// Represents the desktop-target's provider of evaluators.
+/// The desktop renderer's document: the native window's title, and the webview's head and global
+/// listeners.
 #[derive(Clone)]
 pub struct DesktopDocument {
     pub(crate) desktop_ctx: WeakDesktopContext,
@@ -23,15 +17,6 @@ impl DesktopDocument {
 }
 
 impl Document for DesktopDocument {
-    fn eval(&self, js: String) -> Eval {
-        Eval::new(DesktopEvaluator::create(
-            self.desktop_ctx
-                .upgrade()
-                .expect("Window to exist when document is alive"),
-            js,
-        ))
-    }
-
     fn set_title(&self, title: String) {
         if let Some(ctx) = self.desktop_ctx.upgrade() {
             ctx.set_title(&title);
@@ -76,54 +61,5 @@ impl Document for DesktopDocument {
             handler(dioxus_js::bridge::global_event(event, value))
         });
         Some(GlobalListener::new(listener))
-    }
-}
-
-/// Represents a desktop-target's JavaScript evaluator.
-pub(crate) struct DesktopEvaluator {
-    query: Query<serde_json::Value>,
-}
-
-impl DesktopEvaluator {
-    /// Creates a new evaluator for desktop-based targets.
-    pub fn create(desktop_ctx: DesktopContext, js: String) -> GenerationalBox<Box<dyn Evaluator>> {
-        let query = desktop_ctx.query.new_query(&js, desktop_ctx.clone());
-
-        // We create a generational box that is owned by the query slot so that when we drop the query slot, the generational box is also dropped.
-        let owner = UnsyncStorage::owner();
-        let query_id = query.id;
-        let query = owner.insert(Box::new(DesktopEvaluator { query }) as Box<dyn Evaluator>);
-        desktop_ctx.query.active_requests.slab.borrow_mut()[query_id].owner = Some(owner);
-
-        query
-    }
-}
-
-impl Evaluator for DesktopEvaluator {
-    fn poll_join(
-        &mut self,
-        cx: &mut std::task::Context<'_>,
-    ) -> std::task::Poll<Result<serde_json::Value, EvalError>> {
-        self.query
-            .poll_result(cx)
-            .map_err(|e| EvalError::Communication(e.to_string()))
-    }
-
-    /// Sends a message to the evaluated JavaScript.
-    fn send(&self, data: serde_json::Value) -> Result<(), EvalError> {
-        if let Err(e) = self.query.send(data) {
-            return Err(EvalError::Communication(e.to_string()));
-        }
-        Ok(())
-    }
-
-    /// Gets an UnboundedReceiver to receive messages from the evaluated JavaScript.
-    fn poll_recv(
-        &mut self,
-        cx: &mut std::task::Context<'_>,
-    ) -> std::task::Poll<Result<serde_json::Value, EvalError>> {
-        self.query
-            .poll_recv(cx)
-            .map_err(|e| EvalError::Communication(e.to_string()))
     }
 }

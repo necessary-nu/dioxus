@@ -48,24 +48,30 @@ enum Action {
 /// way: `route` is read from the client's URL on startup, so anyone who can get a user to open a
 /// link controls it.
 #[derive(Serialize)]
-#[serde(tag = "op", rename_all = "camelCase")]
+#[serde(tag = "op")]
 enum HistoryOp<'a> {
     /// Answer `[route, history.state, stored session, history.length]` and start reporting
     /// `popstate` events.
-    HistoryInit { request: u64 },
-    HistoryPush {
+    #[serde(rename = "historyInit")]
+    Init { request: u64 },
+    #[serde(rename = "historyPush")]
+    Push {
         state: &'a State,
         route: &'a str,
         session: &'a Session,
     },
-    HistoryReplace {
+    #[serde(rename = "historyReplace")]
+    Replace {
         state: &'a State,
         route: &'a str,
         session: &'a Session,
     },
-    HistoryBack,
-    HistoryForward,
-    HistoryExternal { url: &'a str },
+    #[serde(rename = "historyBack")]
+    Back,
+    #[serde(rename = "historyForward")]
+    Forward,
+    #[serde(rename = "historyExternal")]
+    External { url: &'a str },
 }
 
 impl Timeline {
@@ -150,12 +156,12 @@ impl Timeline {
         let route = self.current_route();
         let session = &self.session();
         bridge.post(&match push {
-            true => HistoryOp::HistoryPush {
+            true => HistoryOp::Push {
                 state,
                 route,
                 session,
             },
-            false => HistoryOp::HistoryReplace {
+            false => HistoryOp::Replace {
                 state,
                 route,
                 session,
@@ -184,8 +190,8 @@ impl LiveviewHistory {
             async move {
                 while let Some(action) = action_rx.recv().await {
                     match action {
-                        Action::GoBack => bridge.post(&HistoryOp::HistoryBack),
-                        Action::GoForward => bridge.post(&HistoryOp::HistoryForward),
+                        Action::GoBack => bridge.post(&HistoryOp::Back),
+                        Action::GoForward => bridge.post(&HistoryOp::Forward),
                         Action::Push(route) => {
                             let mut timeline = timeline.lock().expect("unpoisoned mutex");
                             let state = timeline.push(route);
@@ -197,7 +203,7 @@ impl LiveviewHistory {
                             timeline.sync(&bridge, &state, false);
                         }
                         Action::External(url) => {
-                            bridge.post(&HistoryOp::HistoryExternal { url: &url })
+                            bridge.post(&HistoryOp::External { url: &url })
                         }
                     }
                 }
@@ -209,7 +215,7 @@ impl LiveviewHistory {
             let updater = updater_callback.clone();
             let timeline = timeline.clone();
             async move {
-                let reply = bridge.request(|request| HistoryOp::HistoryInit { request });
+                let reply = bridge.request(|request| HistoryOp::Init { request });
                 let Ok(initial) = reply.await else {
                     return;
                 };
@@ -372,7 +378,7 @@ mod tests {
     #[test]
     fn history_ops_carry_routes_as_data() {
         let timeline = Timeline::new(HOSTILE_ROUTE.to_string());
-        let op = serde_json::to_value(HistoryOp::HistoryPush {
+        let op = serde_json::to_value(HistoryOp::Push {
             state: &State { index: 0 },
             route: HOSTILE_ROUTE,
             session: &timeline.session(),

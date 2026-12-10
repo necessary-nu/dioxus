@@ -32,6 +32,10 @@ futures-util = { workspace = true, features = ["std"] }
 tokio = { workspace = true, features = ["rt"] }
 parking_lot = { workspace = true }
 
+# See packages/vdom/Cargo.toml: anyhow's `std` feature only adds dead backtrace code on wasm32.
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+anyhow = { workspace = true, features = ["std"] }
+
 [features]
 web = []
 server = []

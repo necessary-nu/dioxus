@@ -42,6 +42,11 @@ anyhow = { workspace = true }
 manganis-core = { workspace = true, optional = true }
 xxhash-rust = { workspace = true, features = ["const_xxh64"] }
 
+# On wasm32 `std::backtrace` can never capture anything, but anyhow's `std` feature still
+# links the backtrace printer and symbol demangler (~30 KB after wasm-opt).
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+anyhow = { workspace = true, features = ["std"] }
+
 [dev-dependencies]
 dioxus = { path = "../dioxus" }
 dioxus-core = { path = "../core" }

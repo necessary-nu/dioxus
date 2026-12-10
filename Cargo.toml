@@ -224,7 +224,7 @@ atomic_refcell = "0.1.13"
 
 # a fork of pretty please for tests - let's get off of this if we can!
 prettier-please = { version = "0.3.0", features = ["verbatim"] }
-anyhow = "1.0.102"
+anyhow = { version = "1.0.102", default-features = false }
 clap = { version = "4.6.0" }
 askama_escape = "0.13.0"
 tracing = "0.1.44"
@@ -498,7 +498,7 @@ rand = { workspace = true, features = ["small_rng"] }
 form_urlencoded = { workspace = true }
 futures-timer = { version = "3.0.4", features = ["wasm-bindgen"] }
 web-time = "1.1.0"
-anyhow = { workspace = true }
+anyhow = { workspace = true, features = ["std"] }
 thiserror = { workspace = true }
 bytes = { workspace = true }
 futures = { workspace = true }

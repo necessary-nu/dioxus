@@ -14,7 +14,6 @@ mod desktop_context;
 mod desktop_state;
 mod document;
 mod edits;
-mod element;
 mod event_handlers;
 mod events;
 mod file_upload;

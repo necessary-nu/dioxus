@@ -3391,6 +3391,7 @@ dependencies = [
  "dioxus-hooks",
  "dioxus-html",
  "dioxus-interpreter-js",
+ "dioxus-js",
  "dioxus-signals",
  "dioxus-ssr",
  "dioxus-vdom",

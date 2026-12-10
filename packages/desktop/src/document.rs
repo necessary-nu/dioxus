@@ -1,8 +1,5 @@
 use crate::{DesktopContext, WeakDesktopContext, query::Query};
-use dioxus_document::{
-    Document, Eval, EvalError, Evaluator, LinkProps, MetaProps, ScriptProps, StyleProps,
-    create_element_in_head,
-};
+use dioxus_document::{Document, Eval, EvalError, Evaluator};
 use dioxus_vdom::queue_effect;
 
 use generational_box::{AnyStorage, GenerationalBox, UnsyncStorage};
@@ -39,43 +36,30 @@ impl Document for DesktopDocument {
         }
     }
 
-    /// Create a new meta tag in the head
-    fn create_meta(&self, props: MetaProps) {
-        let myself = self.clone();
+    fn create_head_element(
+        &self,
+        name: &str,
+        attributes: &[(&str, String)],
+        contents: Option<String>,
+    ) {
+        let Some(context) = self.desktop_ctx.upgrade() else {
+            return;
+        };
+        let name = name.to_string();
+        let attributes: Vec<_> = attributes
+            .iter()
+            .map(|(key, value)| (key.to_string(), value.clone()))
+            .collect();
+        // Head elements are created after the render that declared them commits, so a suspended
+        // component never adds them.
         queue_effect(move || {
-            myself.eval(create_element_in_head("meta", &props.attributes(), None));
-        });
-    }
-
-    /// Create a new script tag in the head
-    fn create_script(&self, props: ScriptProps) {
-        let myself = self.clone();
-        queue_effect(move || {
-            myself.eval(create_element_in_head(
-                "script",
-                &props.attributes(),
-                props.script_contents().ok(),
-            ));
-        });
-    }
-
-    /// Create a new style tag in the head
-    fn create_style(&self, props: StyleProps) {
-        let myself = self.clone();
-        queue_effect(move || {
-            myself.eval(create_element_in_head(
-                "style",
-                &props.attributes(),
-                props.style_contents().ok(),
-            ));
-        });
-    }
-
-    /// Create a new link tag in the head
-    fn create_link(&self, props: LinkProps) {
-        let myself = self.clone();
-        queue_effect(move || {
-            myself.eval(create_element_in_head("link", &props.attributes(), None));
+            let attributes: Vec<_> = attributes
+                .iter()
+                .map(|(key, value)| (key.as_str(), value.clone()))
+                .collect();
+            context
+                .js
+                .create_head_element(&name, &attributes, contents.as_deref());
         });
     }
 }

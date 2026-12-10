@@ -321,6 +321,22 @@ impl App {
         view.desktop_context.query.send(result);
     }
 
+    pub fn handle_js_msg(&mut self, msg: IpcMessage, id: WindowId) {
+        let message = match serde_json::from_value(msg.params()) {
+            Ok(message) => message,
+            Err(err) => {
+                tracing::warn!("Ignoring a malformed message from the page: {err}");
+                return;
+            }
+        };
+
+        let Some(view) = self.webviews.get(&id) else {
+            return;
+        };
+
+        view.desktop_context.js.receive(message);
+    }
+
     #[cfg(all(feature = "devtools", debug_assertions))]
     pub fn handle_hot_reload_msg(&mut self, msg: dioxus_devtools::DevserverMsg) {
         use std::time::Duration;

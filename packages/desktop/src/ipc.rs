@@ -62,6 +62,7 @@ pub struct IpcMessage {
 pub enum IpcMethod<'a> {
     UserEvent,
     Query,
+    Js,
     BrowserOpen,
     Initialize,
     Other(&'a str),
@@ -72,6 +73,7 @@ impl IpcMessage {
         match self.method.as_str() {
             "user_event" => IpcMethod::UserEvent,
             "query" => IpcMethod::Query,
+            "js" => IpcMethod::Js,
             "browser_open" => IpcMethod::BrowserOpen,
             "initialize" => IpcMethod::Initialize,
             _ => IpcMethod::Other(&self.method),

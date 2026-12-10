@@ -69,6 +69,11 @@ fn test_mounted() -> Element {
                 println!("rect: {rect:?}");
                 assert_eq!(rect.width(), 100.0);
                 assert_eq!(rect.height(), 100.0);
+                let size = evt.get_scroll_size().await.unwrap();
+                assert_eq!((size.width, size.height), (100.0, 100.0));
+                let offset = evt.get_scroll_offset().await.unwrap();
+                assert_eq!((offset.x, offset.y), (0.0, 0.0));
+                evt.set_focus(true).await.unwrap();
                 RECEIVED_EVENTS.with_mut(|x| *x += 1);
                 // Onmounted should only be called once
                 let mut onmounted_triggered_write = onmounted_triggered.write();

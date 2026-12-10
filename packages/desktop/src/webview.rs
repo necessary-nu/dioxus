@@ -7,7 +7,7 @@ use crate::{
     DesktopContext, DesktopService, WindowConfig, assets::AssetHandlerRegistry, edits::WryQueue,
     file_upload::NativeFileHover, ipc::UserWindowEvent, protocol,
 };
-use crate::{element::DesktopElement, file_upload::DesktopFormData};
+use crate::file_upload::DesktopFormData;
 use base64::prelude::BASE64_STANDARD;
 use dioxus_hooks::to_owned;
 use dioxus_html::{FileData, FormValue, HtmlEvent, PlatformEventData, SerializedFileData};
@@ -147,13 +147,12 @@ impl WebviewEdits {
 
         let desktop_context = desktop_context.upgrade().unwrap();
 
-        let query = desktop_context.query.clone();
         let hovered_file = desktop_context.file_hover.clone();
 
         // check for a mounted event placeholder and replace it with a desktop specific element
         let as_any = match data {
             dioxus_html::EventData::Mounted => {
-                let element = DesktopElement::new(element, desktop_context.clone(), query.clone());
+                let element = desktop_context.js.element(element);
                 Rc::new(PlatformEventData::new(Box::new(element)))
             }
             dioxus_html::EventData::Form(form) => {
@@ -621,15 +620,18 @@ impl WebviewInstance {
         };
         let webview = webview.unwrap();
 
-        let desktop_context = Rc::from(DesktopService::new(
-            webview,
-            window,
-            app_context.clone(),
-            target_id,
-            asset_handlers,
-            file_hover,
-            cfg.window_close_behavior,
-        ));
+        let desktop_context = Rc::new_cyclic(|this| {
+            DesktopService::new(
+                webview,
+                window,
+                app_context.clone(),
+                target_id,
+                asset_handlers,
+                file_hover,
+                cfg.window_close_behavior,
+                this.clone(),
+            )
+        });
 
         // Provide the desktop context to the edit handler.
         _ = edits.desktop_context.set(Rc::downgrade(&desktop_context));

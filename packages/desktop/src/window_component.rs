@@ -151,6 +151,7 @@ pub fn Window(props: WindowProps) -> Element {
             target_id,
             providers,
         } => {
+            provide_context(providers.context.js.clone());
             provide_context(providers.context);
             provide_context(providers.document);
             provide_context(providers.history);

@@ -1,10 +1,8 @@
 //! Convert a serialized event to an event trigger
 
-use crate::{
-    element::DesktopElement,
-    file_upload::{DesktopFileDragEvent, DesktopFormData},
-};
+use crate::file_upload::{DesktopFileDragEvent, DesktopFormData};
 use dioxus_html::*;
+use dioxus_js::bridge::BridgeElement;
 
 pub(crate) struct SerializedHtmlEventConverter;
 
@@ -25,9 +23,9 @@ impl HtmlEventConverter for SerializedHtmlEventConverter {
         event.downcast::<DesktopFormData>().cloned().unwrap().into()
     }
 
-    /// This impl is special because it leverages the `DesktopElement` ref between the virtualdom and webview
+    /// Mounted elements are answered by the page through the window's bridge.
     fn convert_mounted_data(&self, event: &PlatformEventData) -> MountedData {
-        event.downcast::<DesktopElement>().cloned().unwrap().into()
+        event.downcast::<BridgeElement>().cloned().unwrap().into()
     }
 
     fn convert_animation_data(&self, event: &PlatformEventData) -> AnimationData {

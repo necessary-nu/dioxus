@@ -1,8 +1,9 @@
 use crate::{
     WindowConfig, assets::AssetHandlerRegistry, edits::EditWebsocket,
     event_handlers::WindowEventHandlers, file_upload::NativeFileHover, ipc::UserWindowEvent,
-    query::QueryEngine, shortcut::ShortcutRegistry, webview::PendingWebview,
+    query::QueryEngine, shortcut::ShortcutRegistry, webview::PendingWebview, WeakDesktopContext,
 };
+use dioxus_js::bridge::{JsBridge, JsTransport};
 use dioxus_vdom::{RenderTargetId, Runtime};
 use std::{
     cell::{Cell, RefCell},
@@ -94,6 +95,7 @@ pub struct DesktopWindowContext {
     pub(crate) asset_handlers: AssetHandlerRegistry,
     pub(crate) file_hover: NativeFileHover,
     pub(crate) query: QueryEngine,
+    pub(crate) js: JsBridge,
     pub(crate) close_behaviour: Cell<crate::WindowCloseBehaviour>,
     component_window_callbacks: RefCell<Option<ComponentWindowCallbacks>>,
 
@@ -109,6 +111,7 @@ impl DesktopWindowContext {
         asset_handlers: AssetHandlerRegistry,
         file_hover: NativeFileHover,
         close_behaviour: crate::WindowCloseBehaviour,
+        this: WeakDesktopContext,
     ) -> Self {
         Self {
             webview,
@@ -117,6 +120,7 @@ impl DesktopWindowContext {
             asset_handlers,
             file_hover,
             query: QueryEngine::default(),
+            js: JsBridge::new(WebviewTransport(this)),
             close_behaviour: Cell::new(close_behaviour),
             component_window_callbacks: RefCell::new(None),
             #[cfg(target_os = "ios")]
@@ -163,6 +167,21 @@ impl DesktopWindowContext {
     pub(crate) fn notify_window_destroyed(&self) {
         if let Some(callbacks) = self.component_window_callbacks.borrow_mut().as_mut() {
             (callbacks.on_destroyed)();
+        }
+    }
+}
+
+/// Posts page operations to the interpreter running in a window's webview.
+struct WebviewTransport(WeakDesktopContext);
+
+impl JsTransport for WebviewTransport {
+    fn post(&self, message: String) {
+        if let Some(context) = self.0.upgrade() {
+            // `message` is JSON, which is also a JavaScript expression: the page receives it as data.
+            let script = format!("window.interpreter.dispatch({message});");
+            if let Err(err) = context.webview.evaluate_script(&script) {
+                tracing::warn!("Failed to post an operation to the webview: {err}");
+            }
         }
     }
 }

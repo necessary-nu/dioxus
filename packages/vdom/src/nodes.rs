@@ -83,7 +83,18 @@ impl DynamicValues {
     /// Normalize dynamic attribute slots for diffing.
     pub(crate) fn normalize(&mut self) {
         for slot in self.dynamic_attrs.iter_mut() {
-            slot.sort_by_key(|attribute| (attribute.name, attribute.namespace));
+            // Stable insertion sort by `(name, namespace)`. Slots hold a handful of attributes and
+            // usually arrive sorted, where this is linear; `sort_by_key` would compile a full
+            // driftsort for `Attribute` (~3 KB of wasm).
+            for i in 1..slot.len() {
+                let mut j = i;
+                while j > 0
+                    && (slot[j - 1].name, slot[j - 1].namespace) > (slot[j].name, slot[j].namespace)
+                {
+                    slot.swap(j - 1, j);
+                    j -= 1;
+                }
+            }
         }
     }
 

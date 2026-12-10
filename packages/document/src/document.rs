@@ -5,49 +5,6 @@ use super::*;
 /// A context for the document
 pub type DocumentContext = Arc<dyn Document>;
 
-fn format_string_for_js(s: &str) -> String {
-    let escaped = s
-        .replace('\\', "\\\\")
-        .replace('\n', "\\n")
-        .replace('\r', "\\r")
-        .replace('"', "\\\"");
-    format!("\"{escaped}\"")
-}
-
-fn format_attributes(attributes: &[(&str, String)]) -> String {
-    let mut formatted = String::from("[");
-    for (key, value) in attributes {
-        formatted.push_str(&format!(
-            "[{}, {}],",
-            format_string_for_js(key),
-            format_string_for_js(value)
-        ));
-    }
-    if formatted.ends_with(',') {
-        formatted.pop();
-    }
-    formatted.push(']');
-    formatted
-}
-
-/// Create a new element in the head with javascript through the [`Document::eval`] method
-///
-/// This can be used to implement the head element creation logic for most [`Document`] implementations.
-pub fn create_element_in_head(
-    tag: &str,
-    attributes: &[(&str, String)],
-    children: Option<String>,
-) -> String {
-    let helpers = include_str!("./js/head.js");
-    let attributes = format_attributes(attributes);
-    let children = children
-        .as_deref()
-        .map(format_string_for_js)
-        .unwrap_or("null".to_string());
-    let tag = format_string_for_js(tag);
-    format!(r#"{helpers};window.createElementInHead({tag}, {attributes}, {children});"#)
-}
-
 /// A provider for document-related functionality.
 ///
 /// Provides things like a history API, a title, a way to run JS, and some other basics/essentials used
@@ -65,24 +22,19 @@ pub trait Document: 'static {
     /// Run `eval` against this document, returning an [`Eval`] that can be used to await the result.
     fn eval(&self, js: String) -> Eval;
 
-    /// Set the title of the document
-    fn set_title(&self, title: String) {
-        self.eval(format!(
-            "document.title = {};",
-            format_string_for_js(&title)
-        ));
-    }
+    /// Set the title of the document. Does nothing unless the renderer has a title to set.
+    fn set_title(&self, _title: String) {}
 
-    /// Create a new element in the head
+    /// Append an element to the document's head. Does nothing unless the renderer has a head.
+    ///
+    /// Implementations should create the element only once the render that declared it has
+    /// committed, so a suspended component never adds it.
     fn create_head_element(
         &self,
-        name: &str,
-        attributes: &[(&str, String)],
-        contents: Option<String>,
+        _name: &str,
+        _attributes: &[(&str, String)],
+        _contents: Option<String>,
     ) {
-        // This default implementation remains to make the trait compatible with the 0.6 version, but it should not be used
-        // The element should only be created inside an effect so it is not called while the component is suspended
-        self.eval(create_element_in_head(name, attributes, contents));
     }
 
     /// Create a new meta tag in the head
@@ -152,36 +104,4 @@ impl Document for NoOpDocument {
     fn create_script(&self, _: ScriptProps) {}
     fn create_style(&self, _: StyleProps) {}
     fn create_link(&self, _: LinkProps) {}
-}
-
-#[cfg(test)]
-mod tests {
-    use std::cell::RefCell;
-
-    use super::*;
-
-    #[derive(Default)]
-    struct RecordingDocument {
-        scripts: RefCell<Vec<String>>,
-    }
-
-    impl Document for RecordingDocument {
-        fn eval(&self, js: String) -> Eval {
-            self.scripts.borrow_mut().push(js);
-            NoOpDocument.eval(String::new())
-        }
-    }
-
-    #[test]
-    fn default_set_title_writes_a_js_string_literal() {
-        let document = RecordingDocument::default();
-        // Rust's `Debug` would write the NUL as `\0`, which JS reads together with the
-        // following digit as the legacy octal escape `\01`.
-        document.set_title("a\u{0}1\"\\\n</title>".to_string());
-
-        assert_eq!(
-            document.scripts.borrow().as_slice(),
-            ["document.title = \"a\u{0}1\\\"\\\\\\n</title>\";"]
-        );
-    }
 }

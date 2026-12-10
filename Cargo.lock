@@ -3477,7 +3477,6 @@ dependencies = [
  "futures-channel",
  "futures-util",
  "generational-box",
- "lazy-js-bundle",
  "rustc-hash 2.1.4",
  "serde",
  "serde_json",

@@ -8,6 +8,7 @@ use crate::{
     file_upload::NativeFileHover, ipc::UserWindowEvent, protocol,
 };
 use crate::file_upload::DesktopFormData;
+use crate::ipc::DesktopOp;
 use base64::prelude::BASE64_STANDARD;
 use dioxus_hooks::to_owned;
 use dioxus_html::{FileData, FormValue, HtmlEvent, PlatformEventData, SerializedFileData};
@@ -649,12 +650,7 @@ impl WebviewInstance {
 
     #[cfg(all(feature = "devtools", debug_assertions))]
     pub fn kick_stylsheets(&self) {
-        // run eval in the webview to kick the stylesheets by appending a query string
-        // we should do something less clunky than this
-        _ = self
-            .desktop_context
-            .webview
-            .evaluate_script("window.interpreter.kickAllStylesheetsOnPage()");
+        self.desktop_context.js.post(&DesktopOp::KickStylesheets);
     }
 
     /// Displays a toast to the developer.
@@ -667,43 +663,14 @@ impl WebviewInstance {
         duration: Duration,
         after_reload: bool,
     ) {
-        _ = self.desktop_context.webview.evaluate_script(&toast_script(
-            header_text,
+        self.desktop_context.js.post(&DesktopOp::Toast {
+            header: header_text,
             message,
             level,
-            duration,
-            after_reload,
-        ));
+            duration: duration.as_millis() as u64,
+            reload: after_reload,
+        });
     }
-}
-
-/// Toast text can carry hot-patch error messages, so every string reaches the script as a JSON
-/// literal.
-#[cfg(all(feature = "devtools", debug_assertions))]
-fn toast_script(
-    header_text: &str,
-    message: &str,
-    level: &str,
-    duration: Duration,
-    after_reload: bool,
-) -> String {
-    let as_ms = duration.as_millis();
-
-    let js_fn_name = match after_reload {
-        true => "scheduleDXToast",
-        false => "showDXToast",
-    };
-
-    let [header_text, message, level] = [header_text, message, level]
-        .map(|text| serde_json::to_string(text).expect("strings serialize to JSON"));
-
-    format!(
-        r#"
-                if (typeof {js_fn_name} !== "undefined") {{
-                    window.{js_fn_name}({header_text}, {message}, {level}, {as_ms});
-                }}
-                "#,
-    )
 }
 
 /// A synchronous response to a browser event which may prevent the default browser's action
@@ -769,22 +736,6 @@ mod tests {
 
     fn empty_app() -> Element {
         VNode::empty()
-    }
-
-    #[test]
-    #[cfg(all(feature = "devtools", debug_assertions))]
-    fn toast_script_quotes_the_text() {
-        let script = toast_script(
-            "Hot-patch failed!",
-            "expected `\"`, found `\\`\n\");alert(1);//",
-            "error",
-            Duration::from_millis(1500),
-            false,
-        );
-
-        assert!(script.contains(
-            r#"window.showDXToast("Hot-patch failed!", "expected `\"`, found `\\`\n\");alert(1);//", "error", 1500);"#
-        ));
     }
 
     #[test]

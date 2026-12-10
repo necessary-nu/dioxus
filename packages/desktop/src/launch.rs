@@ -1,7 +1,7 @@
 use crate::{
     Config, WindowConfig,
     app::App,
-    ipc::{IpcMethod, UserWindowEvent},
+    ipc::{DesktopOp, IpcMethod, UserWindowEvent},
 };
 use dioxus_vdom::*;
 use dioxus_vdom_macro::rsx;
@@ -106,28 +106,26 @@ pub fn launch_virtual_dom_blocking(virtual_dom: VirtualDom, mut desktop_config: 
                 // Windows-only drag-n-drop fix events. We need to call the interpreter drag-n-drop code.
                 UserWindowEvent::WindowsDragDrop(id) => {
                     if let Some(app_webview) = app.webviews.get(&id) {
-                        _ = app_webview
+                        app_webview
                             .desktop_context
-                            .webview
-                            .evaluate_script("window.interpreter.handleWindowsDragDrop();");
+                            .js
+                            .post(&DesktopOp::WindowsDragDrop);
                     }
                 }
                 UserWindowEvent::WindowsDragLeave(id) => {
                     if let Some(app_webview) = app.webviews.get(&id) {
-                        _ = app_webview
+                        app_webview
                             .desktop_context
-                            .webview
-                            .evaluate_script("window.interpreter.handleWindowsDragLeave();");
+                            .js
+                            .post(&DesktopOp::WindowsDragLeave);
                     }
                 }
                 UserWindowEvent::WindowsDragOver(id, x_pos, y_pos) => {
                     if let Some(app_webview) = app.webviews.get(&id) {
-                        _ = app_webview
+                        app_webview
                             .desktop_context
-                            .webview
-                            .evaluate_script(&format!(
-                                "window.interpreter.handleWindowsDragOver({x_pos}, {y_pos});"
-                            ));
+                            .js
+                            .post(&DesktopOp::WindowsDragOver { x: x_pos, y: y_pos });
                     }
                 }
 

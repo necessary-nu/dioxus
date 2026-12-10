@@ -84,3 +84,27 @@ impl IpcMessage {
         self.params
     }
 }
+
+/// Desktop's own operations for the page's dispatcher, alongside the shared ones in
+/// [`dioxus_js::bridge`].
+#[derive(Serialize)]
+#[serde(tag = "op", rename_all = "camelCase")]
+pub(crate) enum DesktopOp<'a> {
+    /// Connect to the edits websocket at `path`, trusting the server that first sends `key`.
+    WaitForEdits { path: &'a str, key: &'a str },
+    #[cfg_attr(not(all(feature = "devtools", debug_assertions)), allow(dead_code))]
+    KickStylesheets,
+    #[cfg_attr(not(all(feature = "devtools", debug_assertions)), allow(dead_code))]
+    Toast {
+        header: &'a str,
+        message: &'a str,
+        level: &'a str,
+        duration: u64,
+        /// Show the toast after the next page load instead of now.
+        reload: bool,
+    },
+    // Windows reports file drags to the host, not the page, so the host replays them.
+    WindowsDragDrop,
+    WindowsDragOver { x: i32, y: i32 },
+    WindowsDragLeave,
+}

@@ -1,7 +1,7 @@
 use crate::{
     config::{Config, WindowCloseBehaviour},
     desktop_state::{DesktopAppContext, WindowCloseRequestResult},
-    ipc::{IpcMessage, UserWindowEvent},
+    ipc::{DesktopOp, IpcMessage, UserWindowEvent},
     query::QueryResult,
     waker::create_dom_waker,
     webview::WebviewInstance,
@@ -539,14 +539,10 @@ impl App {
                 .poll_new_edits_location(cx)
                 .is_ready()
             {
-                _ = app_webview
-                    .desktop_context
-                    .webview
-                    .evaluate_script(&format!(
-                        "window.interpreter.waitForRequest(\"{edits_path}\", \"{expected_key}\");",
-                        edits_path = app_webview.edits.wry_queue.edits_path(),
-                        expected_key = app_webview.edits.wry_queue.required_server_key()
-                    ));
+                app_webview.desktop_context.js.post(&DesktopOp::WaitForEdits {
+                    path: &app_webview.edits.wry_queue.edits_path(),
+                    key: &app_webview.edits.wry_queue.required_server_key(),
+                });
             }
 
             if app_webview

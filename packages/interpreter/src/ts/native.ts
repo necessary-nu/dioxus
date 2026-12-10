@@ -190,6 +190,30 @@ export class NativeInterpreter extends JSChannel_ {
       case "element":
         this.answer(op.request, () => this.queryElement(op.id, op.query));
         break;
+      case "waitForEdits":
+        this.waitForRequest(op.path, op.key);
+        break;
+      case "kickStylesheets":
+        this.kickAllStylesheetsOnPage();
+        break;
+      case "toast": {
+        // The dev index defines these; a custom index may not.
+        // @ts-ignore
+        const show = op.reload ? window.scheduleDXToast : window.showDXToast;
+        if (typeof show === "function") {
+          show(op.header, op.message, op.level, op.duration);
+        }
+        break;
+      }
+      case "windowsDragDrop":
+        this.handleWindowsDragDrop();
+        break;
+      case "windowsDragOver":
+        this.handleWindowsDragOver(op.x, op.y);
+        break;
+      case "windowsDragLeave":
+        this.handleWindowsDragLeave();
+        break;
     }
   }
 
@@ -650,7 +674,19 @@ type HostOp =
       attributes: [string, string][];
       contents: string | null;
     }
-  | { op: "element"; request: number; id: NodeId; query: ElementQuery };
+  | { op: "element"; request: number; id: NodeId; query: ElementQuery }
+  | { op: "waitForEdits"; path: string; key: string }
+  | { op: "kickStylesheets" }
+  | {
+      op: "toast";
+      header: string;
+      message: string;
+      level: string;
+      duration: number;
+      reload: boolean;
+    }
+  | { op: "windowsDragDrop" | "windowsDragLeave" }
+  | { op: "windowsDragOver"; x: number; y: number };
 
 function createHeadElement(
   tag: string,

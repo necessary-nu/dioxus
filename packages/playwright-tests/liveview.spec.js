@@ -119,6 +119,17 @@ test("mounted queries", async ({ page }) => {
   await page.goto("http://127.0.0.1:3030");
 
   await expect(page.locator("div.mounted-query-div")).toHaveText("120x30");
+  const viewport = page.viewportSize();
+  await expect(page.locator("div.window-metrics")).toHaveText(
+    `${viewport.width}x${viewport.height} 1`,
+  );
+  await expect(page.locator("button.mounted-click")).toHaveText("clicked 1");
+  await expect(page.locator("div.image-state")).toHaveText("complete true");
+
+  const dialog = page.locator("dialog.mounted-dialog");
+  await page.locator("button.mounted-dialog-toggle").click();
+  await expect(dialog).toHaveAttribute("open", "");
+  await expect(dialog).not.toHaveAttribute("open");
 });
 
 test("history push and back", async ({ page }) => {

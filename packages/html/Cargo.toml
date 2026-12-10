@@ -57,8 +57,10 @@ features = [
     "FileReader",
     "FocusEvent",
     "FormData",
+    "HtmlDialogElement",
     "HtmlElement",
     "HtmlFormElement",
+    "HtmlImageElement",
     "HtmlInputElement",
     "HtmlSelectElement",
     "HtmlTextAreaElement",
@@ -78,6 +80,7 @@ features = [
     "TouchEvent",
     "TouchList",
     "TransitionEvent",
+    "VisualViewport",
     "WheelEvent",
     "Window",
 ]

@@ -24,7 +24,7 @@ use std::{
 
 use dioxus_html::{
     MountedData, MountedError, MountedResult, RenderedElementBacking, ScrollBehavior,
-    ScrollToOptions,
+    ScrollToOptions, WindowMetrics,
     geometry::{PixelsRect, PixelsSize, PixelsVector2D},
 };
 use dioxus_vdom::{ElementId, Runtime, ScopeId};
@@ -301,6 +301,11 @@ pub(crate) enum ElementQuery {
     ReleasePointerCapture {
         pointer: i32,
     },
+    ShowModal,
+    Close,
+    Click,
+    ImageComplete,
+    WindowMetrics,
 }
 
 /// A mounted element in a bridge page. Its methods are element queries answered by the page.
@@ -419,6 +424,26 @@ impl RenderedElementBacking for BridgeElement {
         self.command(ElementQuery::ReleasePointerCapture {
             pointer: pointer_id,
         })
+    }
+
+    fn show_modal(&self) -> Pin<Box<dyn Future<Output = MountedResult<()>>>> {
+        self.command(ElementQuery::ShowModal)
+    }
+
+    fn close(&self) -> Pin<Box<dyn Future<Output = MountedResult<()>>>> {
+        self.command(ElementQuery::Close)
+    }
+
+    fn click(&self) -> Pin<Box<dyn Future<Output = MountedResult<()>>>> {
+        self.command(ElementQuery::Click)
+    }
+
+    fn is_image_complete(&self) -> Pin<Box<dyn Future<Output = MountedResult<bool>>>> {
+        self.query(ElementQuery::ImageComplete)
+    }
+
+    fn window_metrics(&self) -> Pin<Box<dyn Future<Output = MountedResult<WindowMetrics>>>> {
+        self.query(ElementQuery::WindowMetrics)
     }
 }
 

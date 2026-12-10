@@ -1,8 +1,11 @@
 use std::{future::Future, pin::Pin};
 
 use crate::{
-    MountedData, MountedError, MountedResult,
-    geometry::euclid::{Point2D, Size2D},
+    MountedData, MountedError, MountedResult, WindowMetrics,
+    geometry::{
+        PixelsVector2D,
+        euclid::{Point2D, Size2D},
+    },
 };
 use wasm_bindgen::JsCast;
 
@@ -155,6 +158,73 @@ impl crate::RenderedElementBacking for Synthetic<web_sys::Element> {
             .map_err(|err| MountedError::OperationFailed(format!("{err:?}").into()));
         Box::pin(async { result })
     }
+
+    fn show_modal(&self) -> Pin<Box<dyn Future<Output = MountedResult<()>>>> {
+        let result = self
+            .event
+            .dyn_ref::<web_sys::HtmlDialogElement>()
+            .ok_or(MountedError::NotSupported)
+            .and_then(|dialog| dialog.show_modal().map_err(js_failure));
+        Box::pin(async { result })
+    }
+
+    fn close(&self) -> Pin<Box<dyn Future<Output = MountedResult<()>>>> {
+        let result = self
+            .event
+            .dyn_ref::<web_sys::HtmlDialogElement>()
+            .ok_or(MountedError::NotSupported)
+            .map(|dialog| dialog.close());
+        Box::pin(async { result })
+    }
+
+    fn click(&self) -> Pin<Box<dyn Future<Output = MountedResult<()>>>> {
+        let result = self
+            .event
+            .dyn_ref::<web_sys::HtmlElement>()
+            .ok_or(MountedError::NotSupported)
+            .map(|element| element.click());
+        Box::pin(async { result })
+    }
+
+    fn is_image_complete(&self) -> Pin<Box<dyn Future<Output = MountedResult<bool>>>> {
+        let result = self
+            .event
+            .dyn_ref::<web_sys::HtmlImageElement>()
+            .ok_or(MountedError::NotSupported)
+            .map(|image| image.complete());
+        Box::pin(async { result })
+    }
+
+    fn window_metrics(&self) -> Pin<Box<dyn Future<Output = MountedResult<WindowMetrics>>>> {
+        let result = web_sys::window()
+            .ok_or(MountedError::NotSupported)
+            .and_then(|window| {
+                let number = |value: Result<wasm_bindgen::JsValue, wasm_bindgen::JsValue>| {
+                    value.map(|value| value.as_f64().unwrap_or(0.0)).map_err(js_failure)
+                };
+                let inner_size = Size2D::new(
+                    number(window.inner_width())?,
+                    number(window.inner_height())?,
+                );
+                let scroll = PixelsVector2D::new(
+                    window.scroll_x().map_err(js_failure)?,
+                    window.scroll_y().map_err(js_failure)?,
+                );
+                let mut metrics =
+                    WindowMetrics::new(inner_size, window.device_pixel_ratio(), scroll);
+                if let Some(viewport) = window.visual_viewport() {
+                    metrics.visual_viewport_offset =
+                        PixelsVector2D::new(viewport.offset_left(), viewport.offset_top());
+                    metrics.visual_viewport_size = Size2D::new(viewport.width(), viewport.height());
+                }
+                Ok(metrics)
+            });
+        Box::pin(async { result })
+    }
+}
+
+fn js_failure(err: wasm_bindgen::JsValue) -> MountedError {
+    MountedError::OperationFailed(format!("{err:?}").into())
 }
 
 impl WebEventExt for MountedData {

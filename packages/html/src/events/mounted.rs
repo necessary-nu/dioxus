@@ -68,6 +68,62 @@ pub trait RenderedElementBacking: std::any::Any {
     ) -> Pin<Box<dyn Future<Output = MountedResult<()>>>> {
         Box::pin(async { Err(MountedError::NotSupported) })
     }
+
+    /// Open a `<dialog>` as a modal
+    fn show_modal(&self) -> Pin<Box<dyn Future<Output = MountedResult<()>>>> {
+        Box::pin(async { Err(MountedError::NotSupported) })
+    }
+
+    /// Close a `<dialog>`
+    fn close(&self) -> Pin<Box<dyn Future<Output = MountedResult<()>>>> {
+        Box::pin(async { Err(MountedError::NotSupported) })
+    }
+
+    /// Click the element as if the user had
+    fn click(&self) -> Pin<Box<dyn Future<Output = MountedResult<()>>>> {
+        Box::pin(async { Err(MountedError::NotSupported) })
+    }
+
+    /// Whether an `<img>` has finished loading, successfully or not
+    fn is_image_complete(&self) -> Pin<Box<dyn Future<Output = MountedResult<bool>>>> {
+        Box::pin(async { Err(MountedError::NotSupported) })
+    }
+
+    /// Measure the window the element is in
+    fn window_metrics(&self) -> Pin<Box<dyn Future<Output = MountedResult<WindowMetrics>>>> {
+        Box::pin(async { Err(MountedError::NotSupported) })
+    }
+}
+
+/// The size and scroll position of a window, and how its visual viewport sits within it.
+#[derive(Clone, Debug, PartialEq)]
+#[cfg_attr(feature = "serialize", derive(serde::Serialize, serde::Deserialize))]
+#[non_exhaustive]
+pub struct WindowMetrics {
+    /// The layout viewport's size, including scrollbars (`innerWidth` and `innerHeight`).
+    pub inner_size: PixelsSize,
+    /// The visual viewport's offset into the layout viewport. Nonzero while the page is
+    /// pinch-zoomed, or when an on-screen keyboard pushes the visible area up.
+    pub visual_viewport_offset: PixelsVector2D,
+    /// The size of the part of the page that is visible.
+    pub visual_viewport_size: PixelsSize,
+    /// How many device pixels make up one CSS pixel.
+    pub device_pixel_ratio: f64,
+    /// How far the document is scrolled (`scrollX` and `scrollY`).
+    pub scroll: PixelsVector2D,
+}
+
+impl WindowMetrics {
+    /// Metrics for a window that is not zoomed, so the visual viewport fills the layout viewport.
+    pub fn new(inner_size: PixelsSize, device_pixel_ratio: f64, scroll: PixelsVector2D) -> Self {
+        Self {
+            inner_size,
+            visual_viewport_offset: PixelsVector2D::zero(),
+            visual_viewport_size: inner_size,
+            device_pixel_ratio,
+            scroll,
+        }
+    }
 }
 
 impl RenderedElementBacking for () {
@@ -236,6 +292,37 @@ impl MountedData {
         pointer_id: i32,
     ) -> Pin<Box<dyn Future<Output = MountedResult<()>>>> {
         self.inner.release_pointer_capture(pointer_id)
+    }
+
+    /// Open a `<dialog>` as a modal, over the rest of the page.
+    #[doc(alias = "showModal")]
+    pub fn show_modal(&self) -> Pin<Box<dyn Future<Output = MountedResult<()>>>> {
+        self.inner.show_modal()
+    }
+
+    /// Close a `<dialog>`.
+    pub fn close(&self) -> Pin<Box<dyn Future<Output = MountedResult<()>>>> {
+        self.inner.close()
+    }
+
+    /// Click the element as if the user had, firing its click handlers and default action.
+    pub fn click(&self) -> Pin<Box<dyn Future<Output = MountedResult<()>>>> {
+        self.inner.click()
+    }
+
+    /// Whether an `<img>` has finished loading, successfully or not.
+    #[doc(alias = "complete")]
+    pub async fn is_image_complete(&self) -> MountedResult<bool> {
+        self.inner.is_image_complete().await
+    }
+
+    /// Measure the window this element is in: its viewport, visual viewport, pixel ratio and
+    /// scroll position.
+    #[doc(alias = "innerWidth")]
+    #[doc(alias = "visualViewport")]
+    #[doc(alias = "devicePixelRatio")]
+    pub async fn window_metrics(&self) -> MountedResult<WindowMetrics> {
+        self.inner.window_metrics().await
     }
 
     /// Downcast this event to a concrete event type

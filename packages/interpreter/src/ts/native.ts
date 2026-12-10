@@ -345,6 +345,39 @@ export class NativeInterpreter extends JSChannel_ {
         } catch {
           return false;
         }
+      case "showModal":
+        if (!(node instanceof HTMLDialogElement)) {
+          return false;
+        }
+        node.showModal();
+        return true;
+      case "close":
+        if (!(node instanceof HTMLDialogElement)) {
+          return false;
+        }
+        node.close();
+        return true;
+      case "click":
+        if (!(node instanceof HTMLElement)) {
+          return false;
+        }
+        node.click();
+        return true;
+      case "imageComplete":
+        return node instanceof HTMLImageElement ? node.complete : null;
+      case "windowMetrics": {
+        const viewport = window.visualViewport;
+        return {
+          inner_size: [window.innerWidth, window.innerHeight],
+          visual_viewport_offset: [viewport?.offsetLeft ?? 0, viewport?.offsetTop ?? 0],
+          visual_viewport_size: [
+            viewport?.width ?? window.innerWidth,
+            viewport?.height ?? window.innerHeight,
+          ],
+          device_pixel_ratio: window.devicePixelRatio,
+          scroll: [window.scrollX, window.scrollY],
+        };
+      }
     }
   }
 
@@ -636,7 +669,15 @@ type ElementQuery =
     }
   | { method: "scroll"; x: number; y: number; behavior: ScrollBehavior }
   | { method: "focus"; focus: boolean }
-  | { method: "setPointerCapture" | "releasePointerCapture"; pointer: number };
+  | { method: "setPointerCapture" | "releasePointerCapture"; pointer: number }
+  | {
+      method:
+        | "showModal"
+        | "close"
+        | "click"
+        | "imageComplete"
+        | "windowMetrics";
+    };
 
 type BindingArg =
   | { value: any }

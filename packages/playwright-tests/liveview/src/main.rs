@@ -94,6 +94,10 @@ fn Head() -> Element {
 #[component]
 fn MountedQueries() -> Element {
     let mut size = use_signal(String::new);
+    let mut metrics = use_signal(String::new);
+    let mut clicks = use_signal(|| 0);
+    let mut dialog = use_signal(|| None::<std::rc::Rc<MountedData>>);
+    let mut image = use_signal(String::new);
     rsx! {
         div {
             class: "mounted-query-div",
@@ -102,9 +106,42 @@ fn MountedQueries() -> Element {
                 let rect = event.get_client_rect().await.unwrap();
                 event.set_focus(true).await.unwrap();
                 size.set(format!("{}x{}", rect.width(), rect.height()));
+                let window = event.window_metrics().await.unwrap();
+                metrics.set(format!(
+                    "{}x{} {}",
+                    window.inner_size.width, window.inner_size.height, window.device_pixel_ratio
+                ));
             },
             "{size}"
         }
+        div { class: "window-metrics", "{metrics}" }
+        button {
+            class: "mounted-click",
+            onclick: move |_| clicks += 1,
+            onmounted: move |event| async move { event.click().await.unwrap() },
+            "clicked {clicks}"
+        }
+        dialog { class: "mounted-dialog", onmounted: move |event| dialog.set(Some(event.data())), "dialog" }
+        button {
+            class: "mounted-dialog-toggle",
+            onclick: move |_| async move {
+                let Some(dialog) = dialog() else { return };
+                dialog.show_modal().await.unwrap();
+                tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+                dialog.close().await.unwrap();
+            },
+            "toggle dialog"
+        }
+        img {
+            class: "mounted-image",
+            src: "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==",
+            onload: move |_| {},
+            onmounted: move |event| async move {
+                tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+                image.set(format!("complete {}", event.is_image_complete().await.unwrap()));
+            },
+        }
+        div { class: "image-state", "{image}" }
     }
 }
 

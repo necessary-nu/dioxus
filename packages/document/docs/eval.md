@@ -32,31 +32,52 @@ fn App() -> Element {
 
 ## Sending data to JavaScript
 
-When you execute JavaScript code with `eval`, you can pass data to it by formatting the value into the JavaScript code or sending values to the `Eval` channel.
+The string you pass to `eval` is run as code, so don't build it by formatting data into it. Any value spliced into the source can change what the script does: a string containing a `"` closes the literal it was meant to sit in, and whatever follows runs as JavaScript. This is a [code injection](https://owasp.org/www-community/attacks/Code_Injection) vulnerability whenever the value can come from a user, a URL, a route, storage or a server.
+
+Instead, keep the script constant and send the data over the `Eval` channel. `Eval::send` serializes the value to JSON, and `await dioxus.recv()` hands it to the script as plain data that is never parsed as code.
 
 ```rust
 use dioxus::prelude::*;
 
 fn app() -> Element {
+    let mut name = use_signal(String::new);
+
     rsx! {
+        input { oninput: move |event| name.set(event.value()) }
         button {
             onclick: move |_| {
-                // You can pass initial data to the eval function by formatting it into the JavaScript code.
-                const LOOP_COUNT: usize = 10;
-                let eval = document::eval(&format!(r#"for(let i = 0; i < {LOOP_COUNT}; i++) {{
+                // The script never changes: the values below arrive as data, not as code.
+                let eval = document::eval(r#"
                     // You can receive values asynchronously with the `await dioxus.recv()` method.
-                    let value = await dioxus.recv();
-                    console.log("Received", value);
-                }}"#));
+                    let name = await dioxus.recv();
+                    let count = await dioxus.recv();
+                    for (let i = 0; i < count; i++) {
+                        console.log("Hello", name);
+                    }
+                "#);
 
                 // You can send values from rust to the JavaScript code with the `send` method on the object returned by `eval`.
-                for i in 0..LOOP_COUNT {
-                    eval.send(i).unwrap();
-                }
+                eval.send(name()).unwrap();
+                eval.send(3).unwrap();
             },
-            "Log Count"
+            "Greet"
         }
     }
+}
+```
+
+If a value has to be part of the source itself, serialize it with [`serde_json::to_string`](https://docs.rs/serde_json/latest/serde_json/fn.to_string.html) and insert the result where an expression goes, never between quotes you wrote yourself. JSON is valid JavaScript expression syntax, so the value becomes a literal with every quote and backslash escaped. Rust's `{:?}` formatting is not a substitute: its escapes are Rust's, not JavaScript's.
+
+```rust
+use dioxus::prelude::*;
+
+fn show_greeting(name: &str) {
+    // Don't: a `"` in the name ends this string literal, and the rest of the name runs as code
+    // document::eval(&format!(r#"document.getElementById('greeting').textContent = "{name}";"#));
+
+    // Do: `serde_json::to_string` produces a complete string literal with everything escaped
+    let name = serde_json::to_string(name).unwrap();
+    document::eval(&format!("document.getElementById('greeting').textContent = {name};"));
 }
 ```
 

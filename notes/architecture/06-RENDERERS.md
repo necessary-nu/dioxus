@@ -104,13 +104,19 @@ Browser event → JavaScript → window.postMessage()
     → Wry intercepts request
     → Extract dioxus-data header (base64 JSON)
     → IpcMessage { method, params }
-    → Handle: UserEvent, Query, BrowserOpen, Initialize
+    → Handle: UserEvent, Js (bridge replies and channel values), BrowserOpen, Initialize
 ```
+
+Host → page goes the other way through `dioxus_js::bridge::JsBridge`: each window's bridge calls
+`evaluate_script("window.interpreter.dispatch(<json>)")`, always that one constant call with a
+serialized operation. Head elements, mounted queries, `#[dioxus::js]` calls, global listeners,
+dev toasts and edit-socket reconnects are all operations.
 
 ### Protocol Handler
 - `dioxus://` custom protocol for asset serving
 - Handles `__events` path for event processing
 - `__file_dialog` for file selection
+- `__dioxus/js/<id>.js` for the modules of `#[dioxus::js]` bindings the app has called
 - Custom handler namespaces for user-provided handlers
 - Checks `dioxus_asset_resolver` for bundled assets
 
@@ -203,13 +209,13 @@ Client receives mutations → Sledgehammer applies
 ### Per-Client Lifecycle
 ```
 LiveViewPool::launch_virtualdom(ws, || VirtualDom::new())
-    → Create MutationState, QueryEngine
+    → Create MutationState and the page's JsBridge
     → vdom.rebuild() → Send initial HTML
     → Loop:
         tokio::select! {
-            ws.next() → Handle event/query
+            ws.next() → Handle event, bridge reply, or popstate
             vdom.wait_for_work() → Has work
-            query_rx.recv() → JS query
+            op_rx.recv() → Send a page operation
             hot_reload_rx.recv() → Hot reload
         }
         render_immediate() → Send mutations
@@ -225,17 +231,17 @@ MutationState::write_memory_into(&mut bytes)
 
 ### Message Types
 1. **Binary Frames** (mutations)
-2. **Text Frames** (queries/metadata)
-3. **Incoming Events** (user interactions)
+2. **Text Frames** (page operations: JSON with an `op` field, run by the client's dispatcher)
+3. **Incoming Messages** (`user_event`, `js` bridge replies and channel values, `history` popstate)
+
+The server never sends code. Titles, `<head>` elements, history, mounted-element queries,
+`#[dioxus::js]` calls and global listeners are all operations with data arguments
+(`dioxus_js::bridge`). The client script loads from `__dioxus/liveview.js` and binding modules from
+`__dioxus/js/`, next to the websocket endpoint, so pages need no inline script.
 
 ### Mounted Element Queries
-```
-LiveviewElement methods:
-    scroll_offset() → JS: getScrollLeft/Top()
-    scroll_size() → JS: getScrollWidth/Height()
-    client_rect() → JS: getBoundingClientRect()
-    scroll_to(options) → JS: element.scrollTo()
-```
+Mounted elements are `dioxus_js::bridge::BridgeElement`s, shared with desktop: each method is an
+`element` operation with a request id that the page answers over the websocket.
 
 ## Interpreter Package (dioxus-interpreter-js)
 

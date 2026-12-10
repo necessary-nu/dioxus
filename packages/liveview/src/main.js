@@ -1,5 +1,15 @@
 const intercept_link_redirects = false;
 
+// The glue's script tag names the websocket endpoint; relative paths connect to this page's host.
+const WS_ADDR = (() => {
+  const path = document.currentScript.dataset.ws;
+  if (!path.startsWith("/")) {
+    return path;
+  }
+  const protocol = location.protocol === "https:" ? "wss:" : "ws:";
+  return `${protocol}//${location.host}${path}`;
+})();
+
 function main() {
   let root = window.document.getElementById("main");
   if (root != null) {

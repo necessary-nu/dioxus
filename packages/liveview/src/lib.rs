@@ -116,7 +116,19 @@ fn strip_exports(js: &str) -> String {
     out
 }
 
-/// This script that gets injected into your app connects this page to the websocket endpoint
+/// Where [`interpreter_glue`] loads the LiveView client from, relative to the websocket endpoint.
+/// Serve [`client_js`] there as `text/javascript`.
+pub const CLIENT_PATH: &str = "__dioxus/liveview.js";
+
+/// The LiveView client: the interpreter, and the code that connects it to the server and runs the
+/// operations the server sends.
+pub fn client_js() -> &'static str {
+    static CLIENT: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    CLIENT.get_or_init(handle_edits_code)
+}
+
+/// The `<script>` tag that loads the LiveView client and connects this page to the websocket
+/// endpoint.
 ///
 /// Once the endpoint is connected, it will send the initial state of the app, and then start
 /// processing user events and returning edits to the liveview instance.
@@ -127,53 +139,56 @@ fn strip_exports(js: &str) -> String {
 /// If you enter a relative path, the web client automatically prefixes the host address in
 /// `window.location` when creating a web socket to LiveView.
 ///
+/// The client loads from [`CLIENT_PATH`] next to the websocket endpoint, and binding modules from
+/// `__dioxus/js/` next to it, so the page needs no inline script and works under a Content
+/// Security Policy of `script-src 'self'`. The axum router does this for you; other servers serve
+/// [`client_js`] and [`serve_js_module`](crate::serve_js_module)'s modules themselves.
+///
 /// ```rust
 /// use dioxus_liveview::interpreter_glue;
 ///
-/// // Creates websocket connection to same host as current page
+/// // Creates websocket connection to same host as current page, and loads /api/__dioxus/liveview.js
 /// interpreter_glue("/api/liveview");
 ///
 /// // Creates websocket connection to specified url
 /// interpreter_glue("ws://localhost:8080/api/liveview");
 /// ```
 pub fn interpreter_glue(url_or_path: &str) -> String {
-    // If the url starts with a `/`, generate glue which reuses current host
-    let get_ws_url = if url_or_path.starts_with('/') {
-        r#"
-  let loc = window.location;
-  let new_url = "";
-  if (loc.protocol === "https:") {{
-      new_url = "wss:";
-  }} else {{
-      new_url = "ws:";
-  }}
-  new_url += "//" + loc.host + path;
-  return new_url;
-      "#
-    } else {
-        "return path;"
-    };
-
-    let handle_edits = handle_edits_code();
-
-    // The literal sits inside an HTML `<script>`, so `<` is escaped too: a `</script>` in the
-    // URL would otherwise end the element.
-    let url_or_path = serde_json::to_string(url_or_path)
-        .expect("strings serialize to JSON")
-        .replace('<', "\\u003c");
-
     format!(
-        r#"
-<script>
-    function __dioxusGetWsUrl(path) {{
-      {get_ws_url}
-    }}
-
-    var WS_ADDR = __dioxusGetWsUrl({url_or_path});
-    {handle_edits}
-</script>
-    "#
+        r#"<script defer src="{}" data-ws="{}"></script>"#,
+        escape_attribute(&next_to_websocket(url_or_path, CLIENT_PATH)),
+        escape_attribute(url_or_path),
     )
+}
+
+/// `path` resolved next to the websocket endpoint `ws`, over HTTP for absolute `ws:` URLs.
+fn next_to_websocket(ws: &str, path: &str) -> String {
+    let (origin, ws_path) = match ws
+        .strip_prefix("ws://")
+        .map(|rest| ("http://", rest))
+        .or_else(|| ws.strip_prefix("wss://").map(|rest| ("https://", rest)))
+    {
+        Some((scheme, rest)) => {
+            let path_start = rest.find('/').unwrap_or(rest.len());
+            (
+                format!("{scheme}{}", &rest[..path_start]),
+                &rest[path_start..],
+            )
+        }
+        None => (String::new(), ws),
+    };
+    let directory = match ws_path.rfind('/') {
+        Some(end) => &ws_path[..=end],
+        None => "/",
+    };
+    format!("{origin}{directory}{path}")
+}
+
+fn escape_attribute(value: &str) -> String {
+    value
+        .replace('&', "&amp;")
+        .replace('"', "&quot;")
+        .replace('<', "&lt;")
 }
 
 #[cfg(test)]
@@ -189,16 +204,27 @@ mod tests {
     }
 
     #[test]
-    fn interpreter_glue_quotes_the_url() {
-        const URL: &str = r#"/ws"</script><script>alert(1)//"#;
-        let glue = interpreter_glue(URL);
+    fn interpreter_glue_loads_the_client_next_to_the_socket() {
+        assert_eq!(
+            interpreter_glue("/app/ws"),
+            r#"<script defer src="/app/__dioxus/liveview.js" data-ws="/app/ws"></script>"#
+        );
+        assert_eq!(
+            next_to_websocket("wss://example.com:8080/live/ws", CLIENT_PATH),
+            "https://example.com:8080/live/__dioxus/liveview.js"
+        );
+        assert_eq!(
+            next_to_websocket("ws://example.com", CLIENT_PATH),
+            "http://example.com/__dioxus/liveview.js"
+        );
+    }
 
-        let literal = glue
-            .lines()
-            .find_map(|line| line.trim().strip_prefix("var WS_ADDR = __dioxusGetWsUrl("))
-            .and_then(|line| line.strip_suffix(");"))
-            .expect("glue passes the url to __dioxusGetWsUrl");
-        assert!(!literal.contains('<'));
-        assert_eq!(serde_json::from_str::<String>(literal).unwrap(), URL);
+    #[test]
+    fn interpreter_glue_quotes_the_url() {
+        let glue = interpreter_glue(r#"/ws"></script><script>alert(1)//"#);
+        assert!(!glue.contains("<script>"));
+        assert!(
+            glue.ends_with(r#"data-ws="/ws&quot;>&lt;/script>&lt;script>alert(1)//"></script>"#)
+        );
     }
 }

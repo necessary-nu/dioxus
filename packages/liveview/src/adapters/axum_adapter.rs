@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use crate::{LiveViewError, LiveViewSocket, LiveviewRouter, interpreter_glue};
+use crate::{LiveViewError, LiveViewSocket, LiveviewRouter, client_js, interpreter_glue};
 use axum::{
     Router,
     extract::{
@@ -44,6 +44,13 @@ pub async fn serve_js_module(Path(file): Path<String>) -> Response {
     }
 }
 
+/// Serve the LiveView client, for routers that do not use [`LiveviewRouter`]. Mount it at
+/// [`CLIENT_PATH`](crate::CLIENT_PATH) next to the websocket route: for a websocket at `/app/ws`,
+/// at `/app/__dioxus/liveview.js`.
+pub async fn serve_client_js() -> Response {
+    ([(header::CONTENT_TYPE, "text/javascript")], client_js()).into_response()
+}
+
 impl LiveviewRouter for Router {
     fn create_default_liveview_router() -> Self {
         Router::new()
@@ -62,6 +69,7 @@ impl LiveviewRouter for Router {
         };
         let ws_path = format!("{prefix}/ws");
         let module_path = format!("{prefix}/__dioxus/js/{{file}}");
+        let client_path = format!("{prefix}/{}", crate::CLIENT_PATH);
         let title = crate::app_title();
 
         let index_page_with_glue = move |glue: &str| {
@@ -98,6 +106,7 @@ impl LiveviewRouter for Router {
             }),
         )
         .route(&module_path, get(serve_js_module))
+        .route(&client_path, get(serve_client_js))
         .route(
             &route,
             get(move || async move { index_page_with_glue(&interpreter_glue(&ws_path)) }),

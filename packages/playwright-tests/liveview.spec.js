@@ -193,3 +193,31 @@ test("global listeners", async ({ page }) => {
   await expect(page.locator("div.global-keys")).toHaveText("a,Escape");
   await expect(clicks).toHaveText(stopped);
 });
+
+test("strict content security policy", async ({ page }) => {
+  const violations = [];
+  page.on("console", (message) => {
+    if (message.text().includes("Content Security Policy")) violations.push(message.text());
+  });
+  // The page reports violations as events too, including ones the console would miss.
+  await page.addInitScript(() => {
+    window.__violations = [];
+    document.addEventListener("securitypolicyviolation", (e) =>
+      window.__violations.push(`${e.violatedDirective} ${e.blockedURI}`),
+    );
+  });
+  const response = await page.goto("http://127.0.0.1:3030");
+  expect(response.headers()["content-security-policy"]).toBe("script-src 'self'");
+
+  // Everything that used to need inline scripts or eval: edits, bindings, history.
+  await page.getByRole("button", { name: "Increment" }).click();
+  await expect(page.locator("#main")).toContainText("hello axum! 1");
+  await expect(page.locator("div.binding-result").first()).toHaveText(
+    "div 7 12 JavaScript threw: binding failed on purpose",
+  );
+  await page.locator("button.history-push-button").click();
+  await expect(page).toHaveURL("http://127.0.0.1:3030/pushed?x=1#y");
+
+  expect(await page.evaluate(() => window.__violations)).toEqual([]);
+  expect(violations).toEqual([]);
+});

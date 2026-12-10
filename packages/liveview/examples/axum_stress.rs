@@ -44,6 +44,11 @@ async fn main() {
                 ))
             }),
         )
+        // The glue loads the client from next to the websocket endpoint.
+        .route(
+            "/__dioxus/liveview.js",
+            get(dioxus_liveview::serve_client_js),
+        )
         .route(
             "/ws",
             get(move |ws: WebSocketUpgrade| async move {

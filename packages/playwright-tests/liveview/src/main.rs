@@ -1,6 +1,6 @@
 // This test is used by playwright configured in the root of the repo
 
-use axum::{Router, extract::ws::WebSocketUpgrade, response::Html, routing::get};
+use axum::{Router, extract::ws::WebSocketUpgrade, http::header, response::Html, routing::get};
 use dioxus::{logger::tracing::Level, prelude::*};
 
 fn app() -> Element {
@@ -200,8 +200,12 @@ async fn main() {
         .route(
             "/",
             get(move || async move {
-                Html(format!(
-                    r#"
+                // No inline scripts and no eval: the page runs under the strictest script policy.
+                let csp = [(header::CONTENT_SECURITY_POLICY, "script-src 'self'")];
+                (
+                    csp,
+                    Html(format!(
+                        r#"
             <!DOCTYPE html>
             <html>
                 <head> <title>Dioxus LiveView with axum</title>  </head>
@@ -209,9 +213,14 @@ async fn main() {
                 {glue}
             </html>
             "#,
-                    glue = dioxus_liveview::interpreter_glue(&format!("ws://{addr}/ws"))
-                ))
+                        glue = dioxus_liveview::interpreter_glue(&format!("ws://{addr}/ws"))
+                    )),
+                )
             }),
+        )
+        .route(
+            "/__dioxus/liveview.js",
+            get(dioxus_liveview::serve_client_js),
         )
         .route("/__dioxus/js/{file}", get(dioxus_liveview::serve_js_module))
         .route(

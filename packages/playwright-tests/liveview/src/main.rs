@@ -26,6 +26,25 @@ fn app() -> Element {
         MountedQueries {}
         HistoryButtons {}
         Bindings {}
+        GlobalListeners {}
+    }
+}
+
+#[component]
+fn GlobalListeners() -> Element {
+    let mut keys = use_signal(Vec::<String>::new);
+    let mut clicks = use_signal(|| 0);
+    let mut listening = use_signal(|| true);
+    rsx! {
+        if listening() {
+            document::Window {
+                onkeydown: move |event: KeyboardEvent| keys.write().push(event.key().to_string()),
+            }
+            document::Document { onclick: move |_| clicks += 1 }
+        }
+        div { class: "global-keys", "{keys.read().join(\",\")}" }
+        div { class: "global-clicks", "{clicks}" }
+        button { class: "global-stop", onclick: move |_| listening.set(false), "stop" }
     }
 }
 

@@ -1,5 +1,7 @@
 use crate::{DesktopContext, WeakDesktopContext, query::Query};
-use dioxus_document::{Document, Eval, EvalError, Evaluator};
+use dioxus_document::{
+    Document, Eval, EvalError, Evaluator, GlobalHandler, GlobalListener, ListenerTarget,
+};
 use dioxus_vdom::queue_effect;
 
 use generational_box::{AnyStorage, GenerationalBox, UnsyncStorage};
@@ -61,6 +63,19 @@ impl Document for DesktopDocument {
                 .js
                 .create_head_element(&name, &attributes, contents.as_deref());
         });
+    }
+
+    fn add_global_listener(
+        &self,
+        target: ListenerTarget,
+        event: &'static str,
+        handler: GlobalHandler,
+    ) -> Option<GlobalListener> {
+        let context = self.desktop_ctx.upgrade()?;
+        let listener = context.js.listen(target.as_str(), event, move |value| {
+            handler(dioxus_js::bridge::global_event(event, value))
+        });
+        Some(GlobalListener::new(listener))
     }
 }
 

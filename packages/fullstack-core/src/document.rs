@@ -51,6 +51,15 @@ impl<D: Document> Document for FullstackWebDocument<D> {
         self.document.create_link(props);
     }
 
+    fn add_global_listener(
+        &self,
+        target: ListenerTarget,
+        event: &'static str,
+        handler: GlobalHandler,
+    ) -> Option<GlobalListener> {
+        self.document.add_global_listener(target, event, handler)
+    }
+
     fn create_head_component(&self) -> bool {
         !head_element_written_on_server()
     }

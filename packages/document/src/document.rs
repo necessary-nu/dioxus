@@ -61,6 +61,17 @@ pub trait Document: 'static {
         self.create_head_element("link", &attributes, None);
     }
 
+    /// Call `handler` for every `event` on the page's window or document until the returned
+    /// listener is dropped. Renderers without a page return `None`.
+    fn add_global_listener(
+        &self,
+        _target: ListenerTarget,
+        _event: &'static str,
+        _handler: GlobalHandler,
+    ) -> Option<GlobalListener> {
+        None
+    }
+
     /// Check if we should create a new head component at all. If it returns false, the head component will be skipped.
     ///
     /// This runs once per head component and is used to hydrate head components in fullstack.

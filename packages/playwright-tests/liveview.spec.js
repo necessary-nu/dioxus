@@ -177,3 +177,27 @@ test("js bindings", async ({ page }) => {
   await target.click();
   await expect(results).toHaveCount(2);
 });
+
+test("global listeners", async ({ page }) => {
+  await page.goto("http://127.0.0.1:3030");
+  const clicks = page.locator("div.global-clicks");
+  // Other components click elements as they mount; count from here.
+  await page.waitForTimeout(500);
+  const before = Number(await clicks.textContent());
+
+  await page.keyboard.press("a");
+  await page.keyboard.press("Escape");
+  await expect(page.locator("div.global-keys")).toHaveText("a,Escape");
+  await page.locator("div.global-keys").click();
+  await expect(clicks).toHaveText(String(before + 1));
+
+  // Unmounting the components removes their listeners.
+  await page.locator("button.global-stop").click();
+  await page.waitForTimeout(300);
+  const stopped = await clicks.textContent();
+  await page.keyboard.press("b");
+  await page.locator("div.global-keys").click();
+  await page.waitForTimeout(300);
+  await expect(page.locator("div.global-keys")).toHaveText("a,Escape");
+  await expect(clicks).toHaveText(stopped);
+});

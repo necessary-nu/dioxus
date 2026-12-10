@@ -32,6 +32,7 @@ export class NativeInterpreter extends JSChannel_ {
   jsHandles = new Map<number, () => void>();
   jsReceivers = new Map<number, BindingReceiver>();
   jsSenders = new Set<number>();
+  jsListeners = new Map<number, () => void>();
   nextJsHandle = 0;
 
   // eventually we want to remove liveview and build it into the server-side-events of fullstack
@@ -204,7 +205,21 @@ export class NativeInterpreter extends JSChannel_ {
       case "push":
         this.bindingReceiver(op.channel).push(op.value);
         break;
+      case "listen": {
+        const target = op.target === "document" ? document : window;
+        const channel = op.channel;
+        const listener = (event: Event) =>
+          this.sendIpcMessage("js", {
+            channel,
+            value: serializeEvent(event, event.target as HTMLElement),
+          });
+        target.addEventListener(op.event, listener);
+        this.jsListeners.set(channel, () => target.removeEventListener(op.event, listener));
+        break;
+      }
       case "close":
+        this.jsListeners.get(op.channel)?.();
+        this.jsListeners.delete(op.channel);
         this.jsSenders.delete(op.channel);
         this.jsReceivers.get(op.channel)?.close();
         this.jsReceivers.delete(op.channel);
@@ -738,6 +753,7 @@ type HostOp =
   | { op: "push"; channel: number; value: any }
   | { op: "close"; channel: number }
   | { op: "dispose"; handle: number }
+  | { op: "listen"; target: "window" | "document"; event: string; channel: number }
   | { op: "waitForEdits"; path: string; key: string }
   | { op: "kickStylesheets" }
   | {

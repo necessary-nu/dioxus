@@ -31,9 +31,12 @@ async fn nothing() -> Result<(), JsError>;
 #[dioxus::js("() => { throw new Error('nope'); }")]
 async fn throws() -> Result<(), JsError>;
 
+#[dioxus::js("(key) => window.dispatchEvent(new KeyboardEvent('keydown', { key }))")]
+async fn press(key: &str) -> Result<(), JsError>;
+
 static DOUBLED: GlobalSignal<usize> = Signal::global(|| 0);
 static CHECKS: GlobalSignal<usize> = Signal::global(|| 0);
-const EXPECTED_CHECKS: usize = 5;
+const EXPECTED_CHECKS: usize = 6;
 
 fn app() -> Element {
     // Stream 100 values through the page and back.
@@ -56,6 +59,9 @@ fn app() -> Element {
     use_future(|| async {
         nothing().await.unwrap();
         CHECKS.with_mut(|x| *x += 1);
+        // Give the window listener time to attach before dispatching to it.
+        tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+        press("q").await.unwrap();
     });
 
     use_future(|| async {
@@ -72,6 +78,12 @@ fn app() -> Element {
     });
 
     rsx! {
+        document::Window {
+            onkeydown: move |event: KeyboardEvent| {
+                assert_eq!(event.key(), Key::Character("q".to_string()));
+                CHECKS.with_mut(|x| *x += 1);
+            }
+        }
         document::Meta { name: "dioxus-test", content: "meta value" }
         section {
             onmounted: move |event| async move {

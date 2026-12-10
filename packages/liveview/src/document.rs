@@ -1,4 +1,6 @@
-use dioxus_document::{Document, Eval, EvalError, Evaluator};
+use dioxus_document::{
+    Document, Eval, EvalError, Evaluator, GlobalHandler, GlobalListener, ListenerTarget,
+};
 use dioxus_history::History;
 use dioxus_js::bridge::JsBridge;
 use dioxus_vdom::ScopeId;
@@ -125,5 +127,17 @@ impl Document for LiveviewDocument {
                 .collect();
             bridge.create_head_element(&name, &attributes, contents.as_deref());
         });
+    }
+
+    fn add_global_listener(
+        &self,
+        target: ListenerTarget,
+        event: &'static str,
+        handler: GlobalHandler,
+    ) -> Option<GlobalListener> {
+        let listener = self.bridge.listen(target.as_str(), event, move |value| {
+            handler(dioxus_js::bridge::global_event(event, value))
+        });
+        Some(GlobalListener::new(listener))
     }
 }

@@ -1,5 +1,6 @@
 use dioxus_document::{
-    Document, Eval, EvalError, Evaluator, LinkProps, MetaProps, ScriptProps, StyleProps,
+    Document, Eval, EvalError, Evaluator, GlobalHandler, GlobalListener, LinkProps,
+    ListenerTarget, MetaProps, ScriptProps, StyleProps,
 };
 use dioxus_history::History;
 use dioxus_vdom::ScopeId;
@@ -111,6 +112,21 @@ pub fn init_fullstack_document() {
     );
 }
 
+/// Removes a global listener when dropped.
+struct WebListener {
+    target: web_sys::EventTarget,
+    event: &'static str,
+    callback: Closure<dyn FnMut(web_sys::Event)>,
+}
+
+impl Drop for WebListener {
+    fn drop(&mut self) {
+        _ = self
+            .target
+            .remove_event_listener_with_callback(self.event, self.callback.as_ref().unchecked_ref());
+    }
+}
+
 /// The web-target's document provider.
 #[derive(Clone)]
 pub struct WebDocument;
@@ -162,6 +178,41 @@ impl Document for WebDocument {
         queue_effect(move || {
             _ = append_element_to_head("link", &props.attributes(), None);
         });
+    }
+
+    fn add_global_listener(
+        &self,
+        target: ListenerTarget,
+        event: &'static str,
+        handler: GlobalHandler,
+    ) -> Option<GlobalListener> {
+        let window = web_sys::window()?;
+        let document = window.document()?;
+        let root = document.document_element()?;
+        let target: web_sys::EventTarget = match target {
+            ListenerTarget::Window => window.into(),
+            ListenerTarget::Document => document.into(),
+        };
+        let callback = Closure::<dyn FnMut(web_sys::Event)>::new(move |raw: web_sys::Event| {
+            let element = raw
+                .target()
+                .and_then(|target| target.dyn_into::<web_sys::Element>().ok())
+                .unwrap_or_else(|| root.clone());
+            let data = dioxus_html::web::virtual_event_from_websys_event(raw.clone(), element);
+            let event = dioxus_vdom::Event::new(Rc::new(data), false);
+            handler(event.clone());
+            if !event.default_action_enabled() {
+                raw.prevent_default();
+            }
+        });
+        target
+            .add_event_listener_with_callback(event, callback.as_ref().unchecked_ref())
+            .ok()?;
+        Some(GlobalListener::new(WebListener {
+            target,
+            event,
+            callback,
+        }))
     }
 }
 

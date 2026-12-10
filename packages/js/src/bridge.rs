@@ -23,8 +23,8 @@ use std::{
 };
 
 use dioxus_html::{
-    MountedData, MountedError, MountedResult, RenderedElementBacking, ScrollBehavior,
-    ScrollToOptions, WindowMetrics,
+    EventData, MountedData, MountedError, MountedResult, PlatformEventData,
+    RenderedElementBacking, ScrollBehavior, ScrollToOptions, WindowMetrics,
     geometry::{PixelsRect, PixelsSize, PixelsVector2D},
 };
 use dioxus_vdom::{ElementId, Runtime, ScopeId};
@@ -178,6 +178,59 @@ impl JsBridge {
     }
 }
 
+impl JsBridge {
+    /// Report every `event` on the page's `target` (`"window"` or `"document"`) to `callback`, as
+    /// the interpreter serializes it, until the returned listener is dropped.
+    pub fn listen(
+        &self,
+        target: &str,
+        event: &str,
+        mut callback: impl FnMut(Value) + 'static,
+    ) -> BridgeListener {
+        let channel = self.next_id();
+        self.open_channel(
+            channel,
+            Box::new(move |value| {
+                callback(value);
+                true
+            }),
+        );
+        self.post(&PageOp::Listen {
+            target,
+            event,
+            channel,
+        });
+        BridgeListener {
+            bridge: self.downgrade(),
+            channel,
+        }
+    }
+}
+
+/// A listener [`JsBridge::listen`] attached. Dropping it removes the listener from the page.
+pub struct BridgeListener {
+    bridge: WeakBridge,
+    channel: u64,
+}
+
+impl Drop for BridgeListener {
+    fn drop(&mut self) {
+        if let Some(bridge) = self.bridge.upgrade() {
+            bridge.close_channel(self.channel);
+        }
+    }
+}
+
+/// Read an event the page reported for a global listener. Events whose data Dioxus does not model,
+/// such as `resize`, carry no data.
+pub fn global_event(event: &str, value: Value) -> dioxus_vdom::Event<PlatformEventData> {
+    let data = EventData::from_json(event, &value)
+        .ok()
+        .and_then(|data| data.into_any().downcast::<PlatformEventData>().ok())
+        .unwrap_or_else(|| Rc::new(PlatformEventData::new(Box::new(()))));
+    dioxus_vdom::Event::new(data, false)
+}
+
 /// A bridge reference that does not keep the page's state alive.
 #[derive(Clone)]
 pub(crate) struct WeakBridge(Weak<Inner>);
@@ -257,6 +310,11 @@ pub(crate) enum PageOp<'a> {
     },
     Dispose {
         handle: u64,
+    },
+    Listen {
+        target: &'a str,
+        event: &'a str,
+        channel: u64,
     },
 }
 

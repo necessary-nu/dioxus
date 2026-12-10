@@ -97,6 +97,12 @@ pub enum EventData {
 }
 
 impl EventData {
+    /// Read the serialized data of an event called `name`.
+    #[cfg(feature = "serialize")]
+    pub fn from_json(name: &str, data: &serde_json::Value) -> Result<Self, serde_json::Error> {
+        deserialize_raw(name, data)
+    }
+
     pub fn into_any(self) -> Rc<dyn Any> {
         match self {
             EventData::BeforeInput(data) => {

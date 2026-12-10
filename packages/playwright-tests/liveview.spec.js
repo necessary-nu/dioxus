@@ -78,3 +78,21 @@ test("onmounted", async ({ page }) => {
   const mountedDiv = page.locator("div.onmounted-div");
   await expect(mountedDiv).toHaveText("onmounted was called 1 times");
 });
+
+test("url is not run as script", async ({ page }) => {
+  // Browsers do not percent-encode `'` in a fragment, so this reaches the
+  // history script verbatim.
+  const fragment = "#');window.__dioxus_marker='injected';//";
+  await page.goto(`http://127.0.0.1:3030/${fragment}`);
+
+  // Wait for the history integration to record the initial route.
+  await expect
+    .poll(() => page.evaluate(() => sessionStorage.getItem("liveview")))
+    .not.toBeNull();
+
+  expect(await page.evaluate(() => "__dioxus_marker" in window)).toBe(false);
+  const session = await page.evaluate(() =>
+    JSON.parse(sessionStorage.getItem("liveview")),
+  );
+  expect(Object.values(session.routes)).toContain(`/${fragment}`);
+});

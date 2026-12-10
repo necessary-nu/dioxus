@@ -129,3 +129,29 @@ test("websockets", async ({ page }) => {
   await expect(wsDiv).toHaveText("Received: HELLO WORLD");
 });
 
+
+test("strict content security policy", async ({ page }) => {
+  const violations = [];
+  page.on("console", (message) => {
+    if (message.text().includes("Content Security Policy")) violations.push(message.text());
+  });
+  await page.addInitScript(() => {
+    window.__violations = [];
+    document.addEventListener("securitypolicyviolation", (e) =>
+      window.__violations.push(`${e.violatedDirective} ${e.blockedURI}`),
+    );
+  });
+  const response = await page.goto("http://localhost:3333", { waitUntil: "networkidle" });
+  expect(response.headers()["content-security-policy"]).toBe(
+    "script-src 'self' 'wasm-unsafe-eval'",
+  );
+
+  // The page hydrates and responds without any inline script.
+  const main = page.locator("#main");
+  await expect(main).toContainText("hello axum! 12345");
+  await page.locator("button.increment-button").click();
+  await expect(main).toContainText("hello axum! 12346");
+
+  expect(await page.evaluate(() => window.__violations)).toEqual([]);
+  expect(violations).toEqual([]);
+});

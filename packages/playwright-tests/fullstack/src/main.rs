@@ -18,10 +18,28 @@ fn main() {
             .serve_dioxus_application(cfg, app)
             .layer(Extension(1234u32));
 
+        // Release only: dx's development page defines its toasts in an inline script.
+        #[cfg(not(debug_assertions))]
+        let router = router.layer(axum::middleware::map_response(strict_csp));
+
         Ok(router)
     });
     #[cfg(not(feature = "server"))]
     launch(app);
+}
+
+/// Pages render, hydrate and stream without inline scripts or eval, so they run under the
+/// strictest script policy that still allows WebAssembly.
+#[cfg(all(feature = "server", not(debug_assertions)))]
+async fn strict_csp(
+    mut response: dioxus::server::axum::response::Response,
+) -> dioxus::server::axum::response::Response {
+    use dioxus::server::axum::http::{HeaderValue, header};
+    response.headers_mut().insert(
+        header::CONTENT_SECURITY_POLICY,
+        HeaderValue::from_static("script-src 'self' 'wasm-unsafe-eval'"),
+    );
+    response
 }
 
 fn app() -> Element {

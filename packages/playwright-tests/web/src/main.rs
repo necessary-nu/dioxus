@@ -31,6 +31,11 @@ fn app() -> Element {
                 let result = eval.await.unwrap();
                 assert_eq!(result, "hello world");
 
+                // A script that fails to compile is an error value, not a JS exception thrown
+                // through wasm (which would stop this handler before the result below is set).
+                let invalid = document::eval("return (").await;
+                assert!(matches!(invalid, Err(document::EvalError::InvalidJs(_))));
+
                 // Make sure dioxus.send/dioxus.recv works
                 let mut eval = document::eval(
                     r#"

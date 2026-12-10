@@ -204,6 +204,25 @@ struct WebEvaluator {
     result: Pin<Box<dyn Future<Output = result::Result<Value, EvalError>>>>,
 }
 
+/// Build the eval function without letting a throw escape into wasm.
+///
+/// `Function::new_with_args` has no way to report a JS exception, so one (a syntax error, or a
+/// CSP without `'unsafe-eval'`) unwinds through the wasm stack, skipping Rust destructors and
+/// leaving borrows held. `Reflect::construct` catches it.
+fn compile_eval(code: &str) -> Result<Function, JsValue> {
+    let constructor: Function =
+        js_sys::Reflect::get(&js_sys::global(), &"Function".into())?.unchecked_into();
+    let args = js_sys::Array::of2(&"dioxus".into(), &code.into());
+    js_sys::Reflect::construct(&constructor, &args).map(JsCast::unchecked_into)
+}
+
+fn js_error_message(err: &JsValue) -> String {
+    err.dyn_ref::<js_sys::Error>()
+        .map(|e| String::from(e.message()))
+        .or_else(|| err.as_string())
+        .unwrap_or_else(|| "unknown".to_string())
+}
+
 impl WebEvaluator {
     /// Creates a new evaluator for web-based targets.
     fn create(js: String) -> GenerationalBox<Box<dyn Evaluator>> {
@@ -218,8 +237,7 @@ impl WebEvaluator {
         // Wrap the evaluated JS in a promise so that wasm can continue running (send/receive data from js)
         let code = PROMISE_WRAPPER.replace("{JS_CODE}", &js);
 
-        let result = match Function::new_with_args("dioxus", &code).call1(&JsValue::NULL, &channels)
-        {
+        let result = match compile_eval(&code).and_then(|f| f.call1(&JsValue::NULL, &channels)) {
             Ok(result) => {
                 let future = js_sys::Promise::resolve(&result);
                 let js_future = JsFuture::from(future);
@@ -244,7 +262,7 @@ impl WebEvaluator {
                     as Pin<Box<dyn Future<Output = result::Result<Value, EvalError>>>>
             }
             Err(err) => Box::pin(futures_util::future::ready(Err(EvalError::InvalidJs(
-                err.as_string().unwrap_or("unknown".to_string()),
+                js_error_message(&err),
             )))),
         };
 

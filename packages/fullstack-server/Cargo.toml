@@ -39,7 +39,6 @@ hyper-util = { workspace = true, features = ["full"] }
 hyper = { workspace = true }
 
 # Web Integration
-dioxus-interpreter-js = { workspace = true }
 
 tracing = { workspace = true }
 tracing-futures = { workspace = true }

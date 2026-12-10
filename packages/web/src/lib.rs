@@ -89,33 +89,20 @@ pub async fn run(mut virtual_dom: VirtualDom, web_config: Config) -> ! {
         {
             use dioxus_fullstack_core::HydrationContext;
 
-            // Get the initial hydration data from the client
-            #[wasm_bindgen::prelude::wasm_bindgen(inline_js = r#"
-                export function get_initial_hydration_data() {
-                    const decoded = atob(window.initial_dioxus_hydration_data);
-                    return Uint8Array.from(decoded, (c) => c.charCodeAt(0))
-                }
-                export function get_initial_hydration_debug_types() {
-                    return window.initial_dioxus_hydration_debug_types;
-                }
-                export function get_initial_hydration_debug_locations() {
-                    return window.initial_dioxus_hydration_debug_locations;
-                }
-            "#)]
-            extern "C" {
-                fn get_initial_hydration_data() -> js_sys::Uint8Array;
-                fn get_initial_hydration_debug_types() -> Option<Vec<String>>;
-                fn get_initial_hydration_debug_locations() -> Option<Vec<String>>;
-            }
-            let hydration_data = get_initial_hydration_data().to_vec();
+            use dioxus_interpreter_js::minimal_bindings::{
+                initial_hydration_data, initial_hydration_debug_locations,
+                initial_hydration_debug_types,
+            };
+
+            let hydration_data = initial_hydration_data().to_vec();
 
             // If we are running in debug mode, also get the debug types and locations
             #[cfg(debug_assertions)]
-            let debug_types = get_initial_hydration_debug_types();
+            let debug_types = initial_hydration_debug_types();
             #[cfg(not(debug_assertions))]
             let debug_types = None;
             #[cfg(debug_assertions)]
-            let debug_locations = get_initial_hydration_debug_locations();
+            let debug_locations = initial_hydration_debug_locations();
             #[cfg(not(debug_assertions))]
             let debug_locations = None;
 

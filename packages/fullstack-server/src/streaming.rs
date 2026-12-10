@@ -15,15 +15,12 @@
 //! </div>
 //! // After the initial render is done, we insert divs that are hidden with new content.
 //! // We use divs instead of templates for better SEO
-//! <script>
-//!     // Code to hook up hydration replacement
-//! </script>
 //! <div hidden id="ds-1-r">
 //!     <div>Final HTML</div>
 //! </div>
-//! <script>
-//!     window.dx_hydrate(2, "suspenseboundarydata");
-//! </script>
+//! // Then an inert template with the boundary's id and the data to hydrate it with, which the
+//! // client watches for. No inline script runs, so the page needs no 'unsafe-inline'.
+//! <template data-dx-hydrate="1" data-dx-data="suspenseboundarydata"></template>
 //! ```
 
 use dioxus_fullstack_core::SerializedHydrationData;
@@ -120,25 +117,13 @@ impl<E> StreamingRenderer<E> {
         html(into)?;
         // Restore the old path
         *self.current_path.write().unwrap() = old_path;
-        // dx_hydrate accepts 2-4 arguments. The first two are required, the rest are optional
-        // The arguments are:
-        // 1. The id of the nodes we are hydrating under
-        // 2. The serialized data required to hydrate those components
-        // 3. (in debug mode) The type names of the serialized data
-        // 4. (in debug mode) The locations of the serialized data
+        // The template after the content carries the id of the boundary and the data to hydrate
+        // it with. The client picks it up once it is parsed, so the content before it is complete.
         write!(
             into,
-            r#"</div><script>window.dx_hydrate([{id}], "{}""#,
-            resolved_data.data
+            r#"</div><template data-dx-hydrate="{id}"{}></template>"#,
+            resolved_data.html_attributes()
         )?;
-        #[cfg(debug_assertions)]
-        {
-            // In debug mode, we also send down the type names and locations of the serialized data
-            let debug_types = &resolved_data.debug_types;
-            let debug_locations = &resolved_data.debug_locations;
-            write!(into, r#", {debug_types}, {debug_locations}"#,)?;
-        }
-        write!(into, r#")</script>"#)?;
 
         Ok(())
     }

@@ -97,9 +97,13 @@ struct ErrorPayload<E> {
 <div>Loading...</div>
 
 <!-- Later -->
-<script>window.dx_hydrate(mount_id, "data");</script>
 <div hidden id="ds-1-r">Resolved content</div>
+<template data-dx-hydrate="1" data-dx-data="base64"></template>
 ```
+
+The server never emits inline scripts, so pages run under `script-src 'self' 'wasm-unsafe-eval'`.
+The client hydrates each `<template data-dx-hydrate>` once the parser has added it, which means the
+hidden content before it is complete (`interpreter/src/ts/hydrate.ts`).
 
 ## Hydration
 
@@ -108,7 +112,8 @@ struct ErrorPayload<E> {
 2. Hooks serialize data: `use_server_future`, `use_server_cached`, `use_loader`
 3. Data stored with unique IDs
 4. Serialized to base64-encoded CBOR
-5. Injected as `window.__DIOXUS_HYDRATION_DATA__`
+5. Written after the main element as `<template id="dioxus-hydration-data" data-dx-data="...">`,
+   with `data-dx-types` and `data-dx-locations` in debug builds
 
 ### Client-Side
 1. JavaScript reads hydration data from HTML

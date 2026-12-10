@@ -670,9 +670,6 @@ impl SsrRendererPool {
     ) -> Result<(), IncrementalRendererError> {
         to.write_str(&cfg.index.close_head)?;
 
-        use dioxus_interpreter_js::INITIALIZE_STREAMING_JS;
-        write!(to, "<script>{INITIALIZE_STREAMING_JS}</script>")?;
-
         Ok(())
     }
 
@@ -686,26 +683,13 @@ impl SsrRendererPool {
         // Sending down those Nones are still important to tell the client not to run the use_server_futures that are already running on the backend
         let resolved_data = SsrRendererPool::serialize_server_data(virtual_dom, ScopeId::ROOT);
         // We always send down the data required to hydrate components on the client
-        let raw_data = resolved_data.data;
+        // A template is inert, so the data needs no script to deliver it and the page can run
+        // under a Content Security Policy without 'unsafe-inline'.
         write!(
             to,
-            r#"<script>window.initial_dioxus_hydration_data="{raw_data}";"#,
+            r#"<template id="dioxus-hydration-data"{}></template>"#,
+            resolved_data.html_attributes()
         )?;
-        #[cfg(debug_assertions)]
-        {
-            // In debug mode, we also send down the type names and locations of the serialized data
-            let debug_types = &resolved_data.debug_types;
-            let debug_locations = &resolved_data.debug_locations;
-            write!(
-                to,
-                r#"window.initial_dioxus_hydration_debug_types={debug_types};"#,
-            )?;
-            write!(
-                to,
-                r#"window.initial_dioxus_hydration_debug_locations={debug_locations};"#,
-            )?;
-        }
-        write!(to, r#"</script>"#,)?;
         to.write_str(&cfg.index.post_main)?;
 
         Ok(())

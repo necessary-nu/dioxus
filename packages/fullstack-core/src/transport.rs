@@ -357,23 +357,11 @@ impl HTMLData {
 
         #[cfg(debug_assertions)]
         let format_js_list_of_strings = |list: &[Option<String>]| {
-            let body = list
+            let list: Vec<&str> = list
                 .iter()
-                .map(|s| match s {
-                    Some(s) => {
-                        // Escape backslashes, quotes, and newlines
-                        let escaped = s
-                            .replace(r#"\"#, r#"\\"#)
-                            .replace("\n", r#"\n"#)
-                            .replace(r#"""#, r#"\""#);
-
-                        format!(r#""{escaped}""#)
-                    }
-                    None => r#""unknown""#.to_string(),
-                })
-                .collect::<Vec<_>>()
-                .join(",");
-            format!("[{}]", body)
+                .map(|s| s.as_deref().unwrap_or("unknown"))
+                .collect();
+            serde_json::to_string(&list).expect("strings serialize to JSON")
         };
 
         SerializedHydrationData {
@@ -391,12 +379,37 @@ impl HTMLData {
 pub struct SerializedHydrationData {
     /// The base64 encoded serialized data
     pub data: String,
-    /// A list of the types of each serialized data
+    /// The type of each serialized value, as a JSON array of strings
     #[cfg(debug_assertions)]
     pub debug_types: String,
-    /// A list of the locations of each serialized data
+    /// The source location of each serialized value, as a JSON array of strings
     #[cfg(debug_assertions)]
     pub debug_locations: String,
+}
+
+impl SerializedHydrationData {
+    /// The attributes of the `<template>` that carries this data to the client: `data-dx-data`, and
+    /// in debug builds `data-dx-types` and `data-dx-locations`. Each starts with a space.
+    pub fn html_attributes(&self) -> String {
+        // Base64 never needs escaping inside a quoted attribute.
+        #[allow(unused_mut)]
+        let mut attributes = format!(r#" data-dx-data="{}""#, self.data);
+        #[cfg(debug_assertions)]
+        {
+            let escape = |value: &str| {
+                value
+                    .replace('&', "&amp;")
+                    .replace('"', "&quot;")
+                    .replace('<', "&lt;")
+            };
+            attributes.push_str(&format!(
+                r#" data-dx-types="{}" data-dx-locations="{}""#,
+                escape(&self.debug_types),
+                escape(&self.debug_locations)
+            ));
+        }
+        attributes
+    }
 }
 
 /// An error that can occur when trying to take data from the server

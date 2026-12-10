@@ -10,9 +10,6 @@ pub static INTERPRETER_JS: &str = include_str!("./js/core.js");
 /// that runs the operations their hosts send.
 pub static NATIVE_JS: &str = include_str!("./js/native.js");
 
-/// The code that handles initializing data used for fullstack data streaming
-pub static INITIALIZE_STREAMING_JS: &str = include_str!("./js/initialize_streaming.js");
-
 #[cfg(all(feature = "binary-protocol", feature = "sledgehammer"))]
 mod write_native_mutations;
 
@@ -48,6 +45,15 @@ pub mod minimal_bindings {
                 dyn FnMut(Vec<u32>, js_sys::Uint8Array, Option<Vec<String>>, Option<Vec<String>>),
             >,
         );
+
+        /// The serialized data the server rendered the page with.
+        pub fn initial_hydration_data() -> js_sys::Uint8Array;
+
+        /// The type of each value in the initial data, in debug builds.
+        pub fn initial_hydration_debug_types() -> Option<Vec<String>>;
+
+        /// The source location of each value in the initial data, in debug builds.
+        pub fn initial_hydration_debug_locations() -> Option<Vec<String>>;
     }
 
     #[wasm_bindgen(module = "/src/js/patch_console.js")]

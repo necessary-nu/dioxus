@@ -817,25 +817,19 @@ impl Drop for VirtualDom {
     }
 }
 
-fn drop_scopes_child_first(mut scopes: Vec<ScopeState>) {
-    let mut previous_height = None;
-    let mut sorted_by_height = true;
-    for scope in &scopes {
-        if let Some(previous_height) = previous_height
-            && scope.height() < previous_height
-        {
-            sorted_by_height = false;
-            break;
+fn drop_scopes_child_first(scopes: Vec<ScopeState>) {
+    // Bucket by height rather than sorting, which would compile a whole sort for `ScopeState`
+    // (~2 KB of wasm) for code that only runs at teardown.
+    let max_height = scopes.iter().map(ScopeState::height).max().unwrap_or(0);
+    let mut by_height: Vec<Vec<ScopeState>> = (0..=max_height).map(|_| Vec::new()).collect();
+    for scope in scopes {
+        by_height[scope.height() as usize].push(scope);
+    }
+
+    for level in by_height.into_iter().rev() {
+        for scope in level.into_iter().rev() {
+            drop(scope);
         }
-        previous_height = Some(scope.height());
-    }
-
-    if !sorted_by_height {
-        scopes.sort_unstable_by_key(|scope| scope.height());
-    }
-
-    for scope in scopes.into_iter().rev() {
-        drop(scope);
     }
 }
 

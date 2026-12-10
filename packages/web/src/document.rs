@@ -121,9 +121,10 @@ impl Document for WebDocument {
 
     /// Set the title of the document
     fn set_title(&self, title: String) {
-        let myself = self.clone();
         queue_effect(move || {
-            myself.eval(format!("document.title = {title:?};"));
+            if let Some(document) = web_sys::window().and_then(|window| window.document()) {
+                document.set_title(&title);
+            }
         });
     }
 

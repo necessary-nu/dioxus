@@ -1,6 +1,9 @@
 use dioxus_vdom::{provide_context, provide_root_context};
 use std::{rc::Rc, sync::Arc};
 
+mod external;
+pub use external::is_safe_external_url;
+
 mod memory;
 pub use memory::*;
 
@@ -243,6 +246,9 @@ pub trait History {
     /// [`History`] cannot do that, it should return [`false`], otherwise [`true`].
     ///
     /// Returning [`false`] will cause the router to handle the external navigation failure.
+    ///
+    /// Implementations that navigate should refuse (return [`false`] for) any URL that
+    /// [`is_safe_external_url`] rejects, such as `javascript:` URLs.
     #[allow(unused_variables)]
     fn external(&self, url: String) -> bool {
         false

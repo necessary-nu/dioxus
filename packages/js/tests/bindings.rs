@@ -15,6 +15,21 @@ struct Options {
 #[js("(a, b) => a + b", crate = dioxus_js)]
 async fn add(a: f64, b: f64) -> Result<f64, JsCallError>;
 
+/// Any error that converts from `JsCallError` works, including `Result<T>` aliases.
+#[derive(Debug, PartialEq)]
+struct AppError(JsCallError);
+
+impl From<JsCallError> for AppError {
+    fn from(err: JsCallError) -> Self {
+        AppError(err)
+    }
+}
+
+type AppResult<T, E = AppError> = Result<T, E>;
+
+#[js("(text) => text.length", crate = dioxus_js)]
+async fn length(text: String) -> AppResult<u32>;
+
 #[js(module = "/tests/module.js", crate = dioxus_js)]
 extern "C" {
     async fn greet(name: &str) -> Result<String, JsCallError>;
@@ -209,6 +224,21 @@ mod native {
                 json!({ "op": "dispose", "handle": 4 }),
                 json!({ "op": "close", "channel": events_channel }),
             ]
+        );
+    }
+
+    #[tokio::test]
+    async fn bindings_return_any_error_that_converts() {
+        let mut dom = VirtualDom::new(empty);
+        let result = Rc::new(RefCell::new(None));
+        let slot = result.clone();
+        dom.in_scope(ScopeId::ROOT, || {
+            spawn(async move { *slot.borrow_mut() = Some(length("four".into()).await) })
+        });
+        _ = tokio::time::timeout(Duration::from_millis(50), dom.wait_for_work()).await;
+        assert_eq!(
+            *result.borrow(),
+            Some(Err(AppError(JsCallError::Unsupported)))
         );
     }
 

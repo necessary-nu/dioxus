@@ -249,7 +249,7 @@ fn return_type(output: &ReturnType) -> syn::Result<(Type, ReturnKind)> {
     let error = || {
         Error::new(
             output.span(),
-            "a binding must return `Result<T, JsCallError>`: every call can fail",
+            "a binding must return a `Result` whose error converts from `JsCallError`: every call can fail",
         )
     };
     let ReturnType::Type(_, ty) = output else {
@@ -262,7 +262,11 @@ fn return_type(output: &ReturnType) -> syn::Result<(Type, ReturnKind)> {
     let PathArguments::AngleBracketed(generics) = &last.arguments else {
         return Err(error());
     };
-    if last.ident != "Result" || generics.args.len() != 2 {
+    // Aliases count too, such as `dioxus::Result<T>` or an app's own `AppResult<T>`.
+    if !last.ident.to_string().ends_with("Result")
+        || generics.args.is_empty()
+        || generics.args.len() > 2
+    {
         return Err(error());
     }
     let Some(GenericArgument::Type(ok)) = generics.args.first() else {
@@ -369,6 +373,10 @@ fn binding(
             quote!(__reply.value::<#ok_type>()),
         ),
     };
+    let (web_result, native_result) = (
+        quote!(#web_result.map_err(::core::convert::Into::into)),
+        quote!(#native_result.map_err(::core::convert::Into::into)),
+    );
 
     let web_attr = &source.web;
     let native_source = &source.native;

@@ -31,7 +31,8 @@ Arguments:
 - anything else that implements `Serialize` arrives as its JSON form.
 
 Results deserialize into `T`. A binding that returns [`JsHandle`] must return a function, which runs
-when the handle is dropped.
+when the handle is dropped. The error type can be anything that converts from [`JsCallError`], so
+`dioxus::Result<T>` works too.
 
 ## How calls travel
 

@@ -53,10 +53,22 @@ fn app() -> Element {
         EVALS_RETURNED.with_mut(|x| *x += 1);
     });
 
+    // The script reaches the webview as a string literal; a NUL followed by a digit must not
+    // be read back as an octal escape.
+    use_future(|| async {
+        let eval = document::eval("return \"\\\"\u{0}1\";");
+
+        assert_eq!(
+            String::deserialize(&eval.await.unwrap()).unwrap(),
+            "\"\u{0}1"
+        );
+        EVALS_RETURNED.with_mut(|x| *x += 1);
+    });
+
     use_memo(|| {
         println!("expected 100 evals received found {}", EVALS_RECEIVED());
-        println!("expected 2 eval returned found {}", EVALS_RETURNED());
-        if EVALS_RECEIVED() == 100 && EVALS_RETURNED() == 2 {
+        println!("expected 3 eval returned found {}", EVALS_RETURNED());
+        if EVALS_RECEIVED() == 100 && EVALS_RETURNED() == 3 {
             window().close();
         }
     });

@@ -55,6 +55,8 @@ impl QueryEngine {
             owner: None,
         });
 
+        let script = serde_json::to_string(script).expect("strings serialize to JSON");
+
         // start the query
         // We embed the return of the eval in a function so we can send it back to the main thread
         if let Err(err) = context.webview.evaluate_script(&format!(
@@ -77,7 +79,7 @@ impl QueryEngine {
                 }};
                 try {{
                     const AsyncFunction = async function () {{}}.constructor;
-                    let promise = (new AsyncFunction("dioxus", {script:?}))(dioxus);
+                    let promise = (new AsyncFunction("dioxus", {script}))(dioxus);
                     promise
                         .then((result)=>{{
                             dioxus.close();

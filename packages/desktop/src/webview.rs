@@ -12,9 +12,11 @@ use base64::prelude::BASE64_STANDARD;
 use dioxus_hooks::to_owned;
 use dioxus_html::{FileData, FormValue, HtmlEvent, PlatformEventData, SerializedFileData};
 use dioxus_vdom::{RenderTargetId, Runtime, VirtualDom};
+use std::cell::OnceCell;
 use std::rc::Rc;
 use std::sync::{Arc, atomic::AtomicBool};
-use std::{cell::OnceCell, time::Duration};
+#[cfg(all(feature = "devtools", debug_assertions))]
+use std::time::Duration;
 use wry::{DragDropEvent, RequestAsyncResponder, WebContext, WebViewBuilder, WebViewId};
 
 fn restore_window_state(
@@ -654,6 +656,7 @@ impl WebviewInstance {
     }
 
     /// Displays a toast to the developer.
+    #[cfg(all(feature = "devtools", debug_assertions))]
     pub(crate) fn show_toast(
         &self,
         header_text: &str,
@@ -662,21 +665,43 @@ impl WebviewInstance {
         duration: Duration,
         after_reload: bool,
     ) {
-        let as_ms = duration.as_millis();
-
-        let js_fn_name = match after_reload {
-            true => "scheduleDXToast",
-            false => "showDXToast",
-        };
-
-        _ = self.desktop_context.webview.evaluate_script(&format!(
-            r#"
-                if (typeof {js_fn_name} !== "undefined") {{
-                    window.{js_fn_name}("{header_text}", "{message}", "{level}", {as_ms});
-                }}
-                "#,
+        _ = self.desktop_context.webview.evaluate_script(&toast_script(
+            header_text,
+            message,
+            level,
+            duration,
+            after_reload,
         ));
     }
+}
+
+/// Toast text can carry hot-patch error messages, so every string reaches the script as a JSON
+/// literal.
+#[cfg(all(feature = "devtools", debug_assertions))]
+fn toast_script(
+    header_text: &str,
+    message: &str,
+    level: &str,
+    duration: Duration,
+    after_reload: bool,
+) -> String {
+    let as_ms = duration.as_millis();
+
+    let js_fn_name = match after_reload {
+        true => "scheduleDXToast",
+        false => "showDXToast",
+    };
+
+    let [header_text, message, level] = [header_text, message, level]
+        .map(|text| serde_json::to_string(text).expect("strings serialize to JSON"));
+
+    format!(
+        r#"
+                if (typeof {js_fn_name} !== "undefined") {{
+                    window.{js_fn_name}({header_text}, {message}, {level}, {as_ms});
+                }}
+                "#,
+    )
 }
 
 /// A synchronous response to a browser event which may prevent the default browser's action
@@ -742,6 +767,22 @@ mod tests {
 
     fn empty_app() -> Element {
         VNode::empty()
+    }
+
+    #[test]
+    #[cfg(all(feature = "devtools", debug_assertions))]
+    fn toast_script_quotes_the_text() {
+        let script = toast_script(
+            "Hot-patch failed!",
+            "expected `\"`, found `\\`\n\");alert(1);//",
+            "error",
+            Duration::from_millis(1500),
+            false,
+        );
+
+        assert!(script.contains(
+            r#"window.showDXToast("Hot-patch failed!", "expected `\"`, found `\\`\n\");alert(1);//", "error", 1500);"#
+        ));
     }
 
     #[test]

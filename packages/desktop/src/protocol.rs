@@ -149,6 +149,11 @@ fn index_request(
 fn module_loader(root_id: &str, headless: bool, edit_state: &WebviewEdits) -> String {
     let edits_path = edit_state.wry_queue.edits_path();
     let expected_key = edit_state.wry_queue.required_server_key();
+    // The literal sits inside an HTML `<script>`, so `<` is escaped too: a `</script>` in the
+    // root name would otherwise end the element.
+    let root_id = serde_json::to_string(root_id)
+        .expect("strings serialize to JSON")
+        .replace('<', "\\u003c");
 
     format!(
         r#"
@@ -164,7 +169,7 @@ fn module_loader(root_id: &str, headless: bool, edit_state: &WebviewEdits) -> St
 
     // Wait for the page to load before sending the initialize message
     window.onload = function() {{
-        let root_element = window.document.getElementById("{root_id}");
+        let root_element = window.document.getElementById({root_id});
         if (root_element != null) {{
             window.interpreter.initialize(root_element);
             window.interpreter.sendIpcMessage("initialize");

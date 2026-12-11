@@ -112,6 +112,14 @@ pub(crate) struct TargetArgs {
     #[clap(long, default_value_t = false, help_heading = HELP_HEADING)]
     pub(crate) keep_names: bool,
 
+    /// Web: rebuild the standard library with nightly Rust for the smallest wasm binary [default: false]
+    ///
+    /// Panics abort immediately, without a message or source location. Applies to release builds,
+    /// and needs a nightly toolchain with the standard library's source:
+    /// `rustup toolchain install nightly --component rust-src`.
+    #[clap(long, default_value_t = false, help_heading = HELP_HEADING)]
+    pub(crate) nightly_size: bool,
+
     /// The name of the device we are hoping to upload to. By default, dx tries to upload to the active
     /// simulator. If the device name is passed, we will upload to that device instead.
     ///
@@ -199,6 +207,7 @@ impl Anonymized for TargetArgs {
             "wasm_split": self.wasm_split,
             "debug_symbols": self.debug_symbols,
             "keep_names": self.keep_names,
+            "nightly_size": self.nightly_size,
             "device": self.device,
             "base_path": self.base_path.is_some(),
             "cargo_args": self.cargo_args.is_some(),

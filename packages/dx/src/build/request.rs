@@ -261,6 +261,8 @@ pub(crate) struct BuildRequest {
     pub(crate) target_dir: PathBuf,
     pub(crate) skip_assets: bool,
     pub(crate) wasm_split: bool,
+    /// Rebuild std on nightly with panics that abort immediately. Release web builds only.
+    pub(crate) nightly_size: bool,
     pub(crate) debug_symbols: bool,
     pub(crate) keep_names: bool,
     pub(crate) inject_loading_scripts: bool,
@@ -794,6 +796,23 @@ impl BuildRequest {
             ]);
         }
 
+        // Rebuilding std lets panics abort without linking std's panic formatting and the source
+        // locations every panic site carries.
+        let nightly_size = args.nightly_size && bundle == BundleFormat::Web && release;
+        if args.nightly_size && !nightly_size {
+            tracing::warn!("--nightly-size only applies to release web builds; ignoring it");
+        }
+        if nightly_size {
+            rustflags.flags.extend(
+                [
+                    "-Zunstable-options",
+                    "-Cpanic=immediate-abort",
+                    "-Zlocation-detail=none",
+                ]
+                .map(String::from),
+            );
+        }
+
         // Make sure we set the sysroot for ios builds in the event the user doesn't have it set
         if matches!(bundle, BundleFormat::Ios)
             && matches!(
@@ -914,6 +933,7 @@ impl BuildRequest {
             skip_assets: args.skip_assets,
             base_path: args.base_path.clone(),
             wasm_split: args.wasm_split,
+            nightly_size,
             debug_symbols: args.debug_symbols,
             keep_names: args.keep_names,
             inject_loading_scripts: args.inject_loading_scripts,
@@ -1729,6 +1749,10 @@ impl BuildRequest {
             cargo_args.push("--offline".to_string());
         }
 
+        if self.nightly_size {
+            cargo_args.push("-Zbuild-std=std,panic_abort".to_string());
+        }
+
         // Merge in extra args. Order shouldn't really matter.
         cargo_args.extend(self.extra_cargo_args.clone());
         cargo_args.push("--".to_string());
@@ -1931,6 +1955,11 @@ impl BuildRequest {
                 APP_TITLE_ENV.into(),
                 self.config.web.app.title.clone().into(),
             ));
+        }
+
+        // A toolchain the user already pinned to nightly is kept; otherwise use the default nightly.
+        if self.nightly_size && !self.workspace.rustc_version.contains("nightly") {
+            env_vars.push(("RUSTUP_TOOLCHAIN".into(), "nightly".into()));
         }
 
         // Assemble the rustflags by peering into the `.cargo/config.toml` file

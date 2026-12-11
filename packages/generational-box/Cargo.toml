@@ -10,8 +10,11 @@ keywords = ["generational", "box", "memory", "allocator"]
 rust-version = "1.96.1"
 
 [dependencies]
-parking_lot = { workspace = true }
+lock_api = "0.4.14"
 tracing = { workspace = true }
+
+[target.'cfg(not(all(target_arch = "wasm32", not(target_feature = "atomics"))))'.dependencies]
+parking_lot = { workspace = true }
 
 [dev-dependencies]
 rand = { workspace = true }

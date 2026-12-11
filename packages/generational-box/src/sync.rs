@@ -1,4 +1,4 @@
-use parking_lot::{
+use crate::locks::{
     MappedRwLockReadGuard, MappedRwLockWriteGuard, Mutex, RwLock, RwLockReadGuard, RwLockWriteGuard,
 };
 use std::{

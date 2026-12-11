@@ -1,7 +1,7 @@
 #![doc = include_str!("../README.md")]
 #![warn(missing_docs)]
 
-use parking_lot::Mutex;
+use locks::Mutex;
 use std::{
     fmt::Debug,
     marker::PhantomData,
@@ -17,6 +17,7 @@ pub use unsync::UnsyncStorage;
 
 mod entry;
 mod error;
+mod locks;
 mod references;
 mod sync;
 mod unsync;

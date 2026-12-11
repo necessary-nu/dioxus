@@ -4138,7 +4138,6 @@ dependencies = [
  "futures-channel",
  "futures-util",
  "generational-box",
- "parking_lot",
  "rand 0.9.5",
  "reqwest",
  "rustc-hash 2.1.4",
@@ -5471,6 +5470,7 @@ name = "generational-box"
 version = "0.8.0-alpha.4"
 dependencies = [
  "criterion",
+ "lock_api",
  "parking_lot",
  "rand 0.9.5",
  "tracing",

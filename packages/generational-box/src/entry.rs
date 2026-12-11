@@ -65,7 +65,7 @@ impl<T: Default + 'static> Default for StorageEntry<T> {
 #[derive(Default)]
 pub(crate) struct MemoryLocationBorrowInfo(
     #[cfg(any(debug_assertions, feature = "debug_borrows"))]
-    parking_lot::RwLock<MemoryLocationBorrowInfoInner>,
+    crate::locks::RwLock<MemoryLocationBorrowInfoInner>,
 );
 
 impl MemoryLocationBorrowInfo {

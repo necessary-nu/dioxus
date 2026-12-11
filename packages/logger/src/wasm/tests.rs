@@ -1,7 +1,6 @@
 use super::*;
 use serde_json::Value;
 use std::cell::Cell;
-use tracing_subscriber::{Registry, layer::SubscriberExt};
 use wasm_bindgen_test::wasm_bindgen_test;
 
 #[wasm_bindgen(inline_js = r#"
@@ -58,7 +57,7 @@ extern "C" {
 
 fn capture(level: Level, f: impl FnOnce()) -> Value {
     start_capture();
-    tracing::subscriber::with_default(Registry::default().with(WasmLayer::new(level)), f);
+    tracing::subscriber::with_default(WasmSubscriber::new(level), f);
     let captured: Value = serde_json::from_str(&stop_capture()).unwrap();
     assert_eq!(captured["retained"], 0);
     captured
@@ -271,4 +270,49 @@ fn preserves_span_buffer_during_synchronous_js_reentry() {
             assert!(measures.iter().any(|entry| entry["name"] == name));
         }
     }
+}
+
+#[wasm_bindgen_test]
+fn closes_spans_and_reuses_their_ids() {
+    let open = || SPANS.with_borrow(|spans| spans.live.iter().flatten().count());
+    tracing::subscriber::with_default(WasmSubscriber::new(Level::INFO), || {
+        let before = open();
+        let first = tracing::info_span!("first");
+        let first_id = first.id().unwrap();
+        let copy = first.clone();
+        drop(first);
+        assert_eq!(open(), before + 1, "a clone keeps the span open");
+        drop(copy);
+        assert_eq!(open(), before);
+
+        let second = tracing::info_span!("second");
+        assert_eq!(second.id().unwrap(), first_id);
+    });
+}
+
+struct Logs;
+
+impl fmt::Debug for Logs {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        tracing::info!("logged while formatting");
+        f.write_str("logs")
+    }
+}
+
+#[wasm_bindgen_test]
+fn fields_that_log_while_formatting_do_not_panic() {
+    let captured = capture(Level::INFO, || {
+        let span = tracing::info_span!("outer", value = tracing::field::Empty);
+        span.record("value", tracing::field::debug(Logs));
+        let _ = tracing::info_span!("nested", value = ?Logs);
+        span.in_scope(|| {});
+    });
+    // tracing drops some re-entrant events itself; what matters is that recording does not panic.
+    let measures = captured["measures"].as_array().unwrap();
+    assert!(measures.iter().any(|entry| {
+        entry["name"]
+            .as_str()
+            .unwrap()
+            .ends_with("\"outer\" dioxus_logger::wasm::tests value=logs")
+    }));
 }

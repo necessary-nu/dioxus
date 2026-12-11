@@ -85,12 +85,7 @@ pub fn init(level: Level) -> Result<(), SetGlobalDefaultError> {
 
     #[cfg(target_arch = "wasm32")]
     {
-        use tracing_subscriber::Registry;
-        use tracing_subscriber::layer::SubscriberExt;
-
-        let reg = Registry::default().with(wasm::WasmLayer::new(level));
-
-        set_global_default(reg)
+        set_global_default(wasm::WasmSubscriber::new(level))
     }
 
     #[cfg(not(target_arch = "wasm32"))]

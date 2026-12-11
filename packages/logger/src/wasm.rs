@@ -7,11 +7,8 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use tracing::{
     Event, Id, Level, Metadata, Subscriber,
     field::{Field, Visit},
+    level_filters::LevelFilter,
     span::{Attributes, Record},
-};
-use tracing_subscriber::{
-    layer::{Context, Layer},
-    registry::LookupSpan,
 };
 use wasm_bindgen::prelude::*;
 
@@ -44,18 +41,44 @@ thread_local! {
     static ENTERED: RefCell<Vec<u64>> = const { RefCell::new(Vec::new()) };
     // Taken out while calling JS so synchronous re-entry uses a separate buffer.
     static SPAN_BUFFER: Cell<String> = const { Cell::new(String::new()) };
+    static SPANS: RefCell<Spans> = const {
+        RefCell::new(Spans {
+            live: Vec::new(),
+            free: Vec::new(),
+        })
+    };
+}
+
+/// The open spans. A span's id is its index plus one, and ids are reused once their span closes.
+struct Spans {
+    live: Vec<Option<SpanEntry>>,
+    free: Vec<usize>,
+}
+
+struct SpanEntry {
+    metadata: &'static Metadata<'static>,
+    recorder: Recorder,
+    references: usize,
+}
+
+fn with_span<R>(id: &Id, f: impl FnOnce(&mut SpanEntry) -> R) -> Option<R> {
+    let index = id.into_u64() as usize - 1;
+    SPANS.with_borrow_mut(|spans| spans.live.get_mut(index)?.as_mut().map(f))
 }
 
 /// Writes events to level-matched console methods and records spans and events in Performance timings.
 /// Event fields are formatted once and shared between both outputs.
 /// Timing entries are cleared once recorded: profiler recordings and `PerformanceObserver`s see them,
 /// but they are not retained for `performance.getEntries()`.
-pub(crate) struct WasmLayer {
+///
+/// This implements [`Subscriber`] directly rather than as a `tracing-subscriber` layer: a registry,
+/// its span storage and its filtering would more than double the logger's size in the wasm binary.
+pub(crate) struct WasmSubscriber {
     max_level: Level,
     last_event_id: AtomicUsize,
 }
 
-impl WasmLayer {
+impl WasmSubscriber {
     pub(crate) fn new(max_level: Level) -> Self {
         Self {
             max_level,
@@ -64,28 +87,49 @@ impl WasmLayer {
     }
 }
 
-impl<S: Subscriber + for<'a> LookupSpan<'a>> Layer<S> for WasmLayer {
-    fn enabled(&self, metadata: &Metadata<'_>, _ctx: Context<'_, S>) -> bool {
+impl Subscriber for WasmSubscriber {
+    fn enabled(&self, metadata: &Metadata<'_>) -> bool {
         metadata.level() <= &self.max_level
     }
 
-    fn on_new_span(&self, attrs: &Attributes<'_>, id: &Id, ctx: Context<'_, S>) {
+    fn max_level_hint(&self) -> Option<LevelFilter> {
+        Some(LevelFilter::from_level(self.max_level))
+    }
+
+    fn new_span(&self, attrs: &Attributes<'_>) -> Id {
+        // Fields are formatted before the span store is borrowed: a field's Debug impl may log.
         let mut recorder = Recorder::default();
         attrs.record(&mut recorder);
-        if let Some(span) = ctx.span(id) {
-            span.extensions_mut().insert(recorder);
-        }
+        let entry = SpanEntry {
+            metadata: attrs.metadata(),
+            recorder,
+            references: 1,
+        };
+        let index = SPANS.with_borrow_mut(|spans| match spans.free.pop() {
+            Some(index) => {
+                spans.live[index] = Some(entry);
+                index
+            }
+            None => {
+                spans.live.push(Some(entry));
+                spans.live.len() - 1
+            }
+        });
+        Id::from_u64(index as u64 + 1)
     }
 
-    fn on_record(&self, id: &Id, values: &Record<'_>, ctx: Context<'_, S>) {
-        if let Some(span) = ctx.span(id)
-            && let Some(recorder) = span.extensions_mut().get_mut::<Recorder>()
-        {
-            values.record(recorder);
-        }
+    fn record(&self, span: &Id, values: &Record<'_>) {
+        let Some(mut recorder) = with_span(span, |entry| std::mem::take(&mut entry.recorder))
+        else {
+            return;
+        };
+        values.record(&mut recorder);
+        with_span(span, |entry| entry.recorder = recorder);
     }
 
-    fn on_event(&self, event: &Event<'_>, _ctx: Context<'_, S>) {
+    fn record_follows_from(&self, _span: &Id, _follows: &Id) {}
+
+    fn event(&self, event: &Event<'_>) {
         let meta = event.metadata();
         let mut recorder = Recorder::default();
         event.record(&mut recorder);
@@ -118,8 +162,8 @@ impl<S: Subscriber + for<'a> LookupSpan<'a>> Layer<S> for WasmLayer {
         clear_measures(&line);
     }
 
-    fn on_enter(&self, id: &Id, _ctx: Context<'_, S>) {
-        let id = id.into_u64();
+    fn enter(&self, span: &Id) {
+        let id = span.into_u64();
         let depth = ENTERED.with_borrow_mut(|entered| {
             let depth = entered.iter().filter(|span| **span == id).count();
             entered.push(id);
@@ -132,35 +176,55 @@ impl<S: Subscriber + for<'a> LookupSpan<'a>> Layer<S> for WasmLayer {
         SPAN_BUFFER.set(buffer);
     }
 
-    fn on_exit(&self, id: &Id, ctx: Context<'_, S>) {
-        let span_id = id.into_u64();
+    fn exit(&self, span: &Id) {
+        let span_id = span.into_u64();
         let depth = ENTERED.with_borrow_mut(|entered| {
             if let Some(index) = entered.iter().rposition(|span| *span == span_id) {
                 entered.remove(index);
             }
             entered.iter().filter(|span| **span == span_id).count()
         });
-        if let Some(span) = ctx.span(id) {
-            let mut buffer = SPAN_BUFFER.take();
-            buffer.clear();
-            _ = write!(buffer, "t{span_id:x}.{depth}");
-            let mark_name_len = buffer.len();
-            let meta = span.metadata();
+        let mut buffer = SPAN_BUFFER.take();
+        buffer.clear();
+        _ = write!(buffer, "t{span_id:x}.{depth}");
+        let mark_name_len = buffer.len();
+        let found = with_span(span, |entry| {
             _ = write!(
                 buffer,
-                "\"{}\" {}",
-                meta.name(),
-                meta.module_path().unwrap_or("...")
+                "\"{}\" {}{}",
+                entry.metadata.name(),
+                entry.metadata.module_path().unwrap_or("..."),
+                entry.recorder
             );
-            if let Some(recorder) = span.extensions().get::<Recorder>() {
-                _ = write!(buffer, "{recorder}");
-            }
+        });
+        if found.is_some() {
             let (mark_name, name) = buffer.split_at(mark_name_len);
             _ = measure(name, mark_name);
             clear_marks(mark_name);
             clear_measures(name);
-            SPAN_BUFFER.set(buffer);
         }
+        SPAN_BUFFER.set(buffer);
+    }
+
+    fn clone_span(&self, span: &Id) -> Id {
+        with_span(span, |entry| entry.references += 1);
+        span.clone()
+    }
+
+    fn try_close(&self, span: Id) -> bool {
+        let index = span.into_u64() as usize - 1;
+        let closed = SPANS.with_borrow_mut(|spans| {
+            let entry = spans.live.get_mut(index)?;
+            let open = entry.as_mut()?;
+            open.references -= 1;
+            if open.references > 0 {
+                return Some(None);
+            }
+            spans.free.push(index);
+            Some(entry.take())
+        });
+        // The entry drops outside the borrow.
+        matches!(closed, Some(Some(_)))
     }
 }
 

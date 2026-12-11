@@ -43,6 +43,16 @@ test("raw attribute", async ({ page }) => {
   await expect(div).toHaveAttribute("raw-attribute", "raw-attribute-value");
 });
 
+test("float attributes", async ({ page }) => {
+  await page.goto("http://localhost:9990");
+
+  // Floats are formatted the way JavaScript writes numbers.
+  const div = page.locator("div.float-attribute-div");
+  await expect(div).toHaveAttribute("data-ratio", "2.5");
+  await expect(div).toHaveAttribute("data-whole", "3");
+  await expect(div).toHaveAttribute("data-tiny", "0.000001");
+});
+
 test("hidden attribute", async ({ page }) => {
   await page.goto("http://localhost:9990");
 

@@ -92,7 +92,13 @@ impl WriteMutations for WebsysDom {
         let text_value = match value {
             BorrowedAttributeValue::Text(txt) => txt,
             BorrowedAttributeValue::Float(f) => {
-                owned = f.to_string();
+                // JavaScript's number formatting keeps Rust's float formatter, about 11 KB, out
+                // of the binary.
+                owned = String::from(
+                    js_sys::Number::from(f)
+                        .to_string_with_radix(10)
+                        .unwrap_or_default(),
+                );
                 owned.as_str()
             }
             BorrowedAttributeValue::Int(n) => {

@@ -316,3 +316,27 @@ fn fields_that_log_while_formatting_do_not_panic() {
             .ends_with("\"outer\" dioxus_logger::wasm::tests value=logs")
     }));
 }
+
+#[wasm_bindgen_test]
+fn formats_typed_fields() {
+    let captured = capture(Level::INFO, || {
+        tracing::info!(
+            float = 2.5,
+            whole = 3.0,
+            negative = -7i64,
+            big = u128::MAX,
+            small = i128::MIN,
+            yes = true,
+            text = "say \"hi\"\n"
+        );
+    });
+    let line = captured["logs"][0][1].as_str().unwrap();
+    assert!(
+        line.ends_with(&format!(
+            " float=2.5 whole=3 negative=-7 big={} small={} yes=true text=\"say \\\"hi\\\"\\n\"",
+            u128::MAX,
+            i128::MIN
+        )),
+        "{line}"
+    );
+}

@@ -178,6 +178,23 @@ impl DeduplicationContext {
     }
 }
 
+/// Format a float attribute the way the page will read it. On the web JavaScript formats it, which
+/// keeps Rust's float formatter, about 11 KB, out of the binary.
+fn format_float(value: f64) -> String {
+    #[cfg(target_arch = "wasm32")]
+    {
+        String::from(
+            js_sys::Number::from(value)
+                .to_string_with_radix(10)
+                .unwrap_or_default(),
+        )
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        value.to_string()
+    }
+}
+
 /// Extend a list of string attributes with a list of dioxus attribute
 pub(crate) fn extend_attributes(
     attributes: &mut Vec<(&'static str, String)>,
@@ -186,13 +203,13 @@ pub(crate) fn extend_attributes(
     for additional_attribute in additional_attributes {
         let attribute_value_as_string = match &additional_attribute.value {
             dioxus_vdom::AttributeValue::Text(v) => v.to_string(),
-            dioxus_vdom::AttributeValue::Float(v) => v.to_string(),
+            dioxus_vdom::AttributeValue::Float(v) => format_float(*v),
             dioxus_vdom::AttributeValue::Int(v) => v.to_string(),
             dioxus_vdom::AttributeValue::Bool(v) => v.to_string(),
             dioxus_vdom::AttributeValue::Listener(_) | dioxus_vdom::AttributeValue::Any(_) => {
                 tracing::error!(
-                    "document::* elements do not support event listeners or any value attributes. Expected displayable attribute, found {:?}",
-                    additional_attribute.value
+                    "document::* elements do not support event listeners or custom values. Expected a text, number or boolean value for `{}`",
+                    additional_attribute.name
                 );
                 continue;
             }

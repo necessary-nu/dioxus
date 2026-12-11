@@ -33,6 +33,17 @@ extern "C" {
     fn console_warn(msg: &str);
     #[wasm_bindgen(js_namespace = console, js_name = error)]
     fn console_error(msg: &str);
+
+    // Field values are formatted by JavaScript where it can: Rust's float, 128-bit integer and
+    // string-escaping formatters add about 15 KB to a binary that otherwise never uses them.
+    #[wasm_bindgen(js_name = String)]
+    fn f64_to_string(value: f64) -> String;
+    #[wasm_bindgen(js_name = String)]
+    fn i128_to_string(value: i128) -> String;
+    #[wasm_bindgen(js_name = String)]
+    fn u128_to_string(value: u128) -> String;
+    #[wasm_bindgen(js_namespace = JSON, js_name = stringify)]
+    fn quote(value: &str) -> String;
 }
 
 thread_local! {
@@ -234,13 +245,47 @@ struct Recorder {
     fields: String,
 }
 
+impl Recorder {
+    fn record_formatted(&mut self, field: &Field, value: &str) {
+        if field.name() == "message" {
+            self.message.push_str(value);
+        } else {
+            _ = write!(self.fields, " {}={value}", field.name());
+        }
+    }
+}
+
 impl Visit for Recorder {
     fn record_str(&mut self, field: &Field, value: &str) {
         if field.name() == "message" {
             self.message.push_str(value);
         } else {
-            self.record_debug(field, &value);
+            self.record_formatted(field, &quote(value));
         }
+    }
+
+    fn record_f64(&mut self, field: &Field, value: f64) {
+        self.record_formatted(field, &f64_to_string(value));
+    }
+
+    fn record_i64(&mut self, field: &Field, value: i64) {
+        self.record_formatted(field, &value.to_string());
+    }
+
+    fn record_u64(&mut self, field: &Field, value: u64) {
+        self.record_formatted(field, &value.to_string());
+    }
+
+    fn record_i128(&mut self, field: &Field, value: i128) {
+        self.record_formatted(field, &i128_to_string(value));
+    }
+
+    fn record_u128(&mut self, field: &Field, value: u128) {
+        self.record_formatted(field, &u128_to_string(value));
+    }
+
+    fn record_bool(&mut self, field: &Field, value: bool) {
+        self.record_formatted(field, if value { "true" } else { "false" });
     }
 
     fn record_debug(&mut self, field: &Field, value: &dyn fmt::Debug) {

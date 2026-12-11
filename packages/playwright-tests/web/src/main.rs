@@ -33,6 +33,7 @@ fn app() -> Element {
         }
         svg { circle { cx: 50, cy: 50, r: 40, stroke: "green", fill: "yellow" } }
         div { class: "raw-attribute-div", "raw-attribute": "raw-attribute-value" }
+        div { class: "float-attribute-div", "data-ratio": 2.5, "data-whole": 3.0, "data-tiny": 0.000001 }
         div { class: "hidden-attribute-div", hidden: true }
         div {
             class: "dangerous-inner-html-div",

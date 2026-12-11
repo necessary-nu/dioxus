@@ -3472,6 +3472,7 @@ dependencies = [
  "dioxus-vdom",
  "dioxus-vdom-macro",
  "dioxus-vdom-template",
+ "js-sys",
  "rustc-hash 2.1.4",
  "tracing",
 ]

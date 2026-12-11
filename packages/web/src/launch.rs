@@ -27,8 +27,9 @@ pub fn launch(
 ///
 /// For a builder API, see `LaunchBuilder` defined in the `dioxus` crate.
 pub fn launch_virtual_dom(vdom: VirtualDom, platform_config: Config) {
+    let vdom = Box::leak(Box::new(vdom));
     wasm_bindgen_futures::spawn_local(async move {
-        crate::run(vdom, platform_config).await;
+        crate::run_for_page(vdom, platform_config).await;
     });
 }
 

@@ -43,7 +43,14 @@ pub use hydration::*;
 /// let app_fut = dioxus_web::run_with_props(App, RootProps { name: String::from("foo") });
 /// wasm_bindgen_futures::spawn_local(app_fut);
 /// ```
-pub async fn run(mut virtual_dom: VirtualDom, web_config: Config) -> ! {
+pub async fn run(virtual_dom: VirtualDom, web_config: Config) -> ! {
+    run_for_page(Box::leak(Box::new(virtual_dom)), web_config).await
+}
+
+/// The app runs for as long as the page does, so the virtual dom and the DOM writer are leaked
+/// rather than owned: nothing could drop them, and owning them would keep the code that tears
+/// them down, about 3 KB, in the binary.
+pub(crate) async fn run_for_page(virtual_dom: &'static mut VirtualDom, web_config: Config) -> ! {
     #[cfg(all(feature = "devtools", debug_assertions))]
     let mut hotreload_rx = devtools::init(&web_config);
 
@@ -60,7 +67,8 @@ pub async fn run(mut virtual_dom: VirtualDom, web_config: Config) -> ! {
     // If the hydrate feature is enabled, launch the client with hydration enabled
     let should_hydrate = web_config.hydrate || cfg!(feature = "hydrate");
 
-    let mut websys_dom = WebsysDom::new(web_config, runtime);
+    let websys_dom: &'static mut WebsysDom =
+        Box::leak(Box::new(WebsysDom::new(web_config, runtime)));
 
     let mut hydration_receiver: Option<futures_channel::mpsc::UnboundedReceiver<SuspenseMessage>> =
         None;
@@ -76,7 +84,7 @@ pub async fn run(mut virtual_dom: VirtualDom, web_config: Config) -> ! {
                 msg = hotreload_rx.next() => {
                     if let Some(msg) = msg
                         && msg.for_build_id == Some(dx_env::build_id()) {
-                            dioxus_devtools::apply_changes(&virtual_dom, &msg);
+                            dioxus_devtools::apply_changes(virtual_dom, &msg);
                         }
                 }
                 _ = &mut timeout => {
@@ -126,7 +134,7 @@ pub async fn run(mut virtual_dom: VirtualDom, web_config: Config) -> ! {
                 virtual_dom.rebuild_in_place();
             });
 
-            let rx = websys_dom.rehydrate(&mut virtual_dom).unwrap();
+            let rx = websys_dom.rehydrate(virtual_dom).unwrap();
             hydration_receiver = Some(rx);
 
             #[cfg(feature = "mounted")]
@@ -140,7 +148,7 @@ pub async fn run(mut virtual_dom: VirtualDom, web_config: Config) -> ! {
             panic!("Hydration is not enabled. Please enable the `hydrate` feature.");
         }
     } else {
-        virtual_dom.rebuild(&mut websys_dom);
+        virtual_dom.rebuild(websys_dom);
 
         websys_dom.flush_edits();
     }
@@ -201,7 +209,7 @@ pub async fn run(mut virtual_dom: VirtualDom, web_config: Config) -> ! {
         #[cfg(all(feature = "devtools", debug_assertions))]
         if let Some(hr_msg) = template {
             // Replace all templates
-            dioxus_devtools::apply_changes(&virtual_dom, &hr_msg);
+            dioxus_devtools::apply_changes(virtual_dom, &hr_msg);
 
             if !hr_msg.assets.is_empty() {
                 crate::devtools::invalidate_browser_asset_cache();
@@ -220,7 +228,7 @@ pub async fn run(mut virtual_dom: VirtualDom, web_config: Config) -> ! {
 
         #[cfg(feature = "hydrate")]
         if let Some(hydration_data) = hydration_work {
-            websys_dom.rehydrate_streaming(hydration_data, &mut virtual_dom);
+            websys_dom.rehydrate_streaming(hydration_data, virtual_dom);
         }
 
         // Todo: This is currently disabled because it has a negative impact on response times for events but it could be re-enabled for tasks
@@ -235,7 +243,7 @@ pub async fn run(mut virtual_dom: VirtualDom, web_config: Config) -> ! {
         // let deadline = work_loop.wait_for_idle_time().await;
 
         // run the virtualdom work phase until the frame deadline is reached
-        virtual_dom.render_immediate(&mut websys_dom);
+        virtual_dom.render_immediate(websys_dom);
 
         // wait for the animation frame to fire so we can apply our changes
         // work_loop.wait_for_raf().await;

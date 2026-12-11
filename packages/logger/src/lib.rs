@@ -56,6 +56,9 @@ pub fn initialize_default() {
 /// Generally it is best to initialize the logger before launching your Dioxus app.
 /// Works on Web, Desktop, Fullstack, and Liveview.
 ///
+/// Release builds for the web compile out `debug!` and `trace!` events, so a level below
+/// [`Level::INFO`] only adds output in debug builds there.
+///
 /// # Example
 ///
 /// ```rust, ignore

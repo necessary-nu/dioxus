@@ -20,6 +20,10 @@ default = []
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 wasm-bindgen = { workspace = true }
+# Release builds log at INFO by default, so DEBUG and TRACE callsites only cost binary size there.
+# This caps every crate in the build, so `init(Level::DEBUG)` shows no debug events in a release
+# wasm build.
+tracing = { workspace = true, features = ["release_max_level_info"] }
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 tracing-subscriber = { workspace = true, features = ["registry", "std", "env-filter", "fmt"] }

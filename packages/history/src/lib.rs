@@ -13,7 +13,7 @@ pub fn history() -> Rc<dyn History> {
         Some(history) => history,
         None => {
             tracing::error!(
-                "Unable to find a history provider in the renderer. Make sure your renderer supports the Router. Falling back to the in-memory history provider."
+                "Unable to find a history provider in the renderer. Make sure your renderer supports the Router, and on the web that dioxus's `router` feature or dioxus-web's `history` feature is enabled. Falling back to the in-memory history provider."
             );
             provide_root_context(Rc::new(MemoryHistory::default()))
         }

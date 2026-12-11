@@ -72,7 +72,7 @@ wasm-split = [
 ] # note: to turn on the router splitter, you need to manually enable wasm-split on the router
 
 launch = ["dep:dioxus-config-macro"]
-router = ["dep:dioxus-router"]
+router = ["dep:dioxus-router", "dioxus-web?/history"]
 timers = ["dep:dioxus-timers"]
 js = ["dep:dioxus-js"]
 

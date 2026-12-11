@@ -56,7 +56,6 @@ features = [
     "DomRectReadOnly",
     "DragEvent",
     "FocusEvent",
-    "History",
     "HtmlElement",
     "HtmlFormElement",
     "HtmlHeadElement",
@@ -71,7 +70,6 @@ features = [
     "PointerEvent",
     "ResizeObserverEntry",
     "ResizeObserverSize",
-    "ScrollRestoration",
     "ScrollToOptions",
     "Selection",
     "Text",
@@ -89,8 +87,10 @@ features = [
 ]
 
 [features]
-default = ["mounted", "devtools", "document"]
-hydrate = ["web-sys/Comment", "dep:serde", "dep:dioxus-fullstack-core"]
+default = ["mounted", "devtools", "document", "history"]
+# Hydration needs the history provider even without a router: the server always reserves a
+# hydration entry for the initial route, and the client has to read it to stay in step.
+hydrate = ["web-sys/Comment", "dep:serde", "dep:dioxus-fullstack-core", "history"]
 mounted = [
     "web-sys/Element",
     "web-sys/Element",
@@ -110,7 +110,9 @@ devtools = [
   "dep:gloo-timers",
   "dep:dioxus-devtools",
 ]
-document = ["web-sys/Location"]
+document = []
+# The browser history provider the router navigates with. Apps without a router pay nothing for it.
+history = ["document", "web-sys/History", "web-sys/Location", "web-sys/ScrollRestoration"]
 
 [dev-dependencies]
 dioxus = { path = "../dioxus", default-features = true }

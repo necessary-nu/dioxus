@@ -9,6 +9,7 @@ use dioxus_vdom::{Runtime, provide_context};
 use std::rc::Rc;
 use wasm_bindgen::prelude::*;
 
+#[cfg(feature = "history")]
 use crate::history::WebHistory;
 
 fn init_document_with(document: impl FnOnce(), history: impl FnOnce()) {
@@ -27,31 +28,26 @@ fn init_document_with(document: impl FnOnce(), history: impl FnOnce()) {
 pub fn init_document() {
     // If hydrate is enabled, we add the FullstackWebDocument with the initial hydration data
     #[cfg(not(feature = "hydrate"))]
-    {
-        use dioxus_history::provide_history_context;
-
-        init_document_with(
-            || {
-                provide_context(Rc::new(WebDocument) as Rc<dyn Document>);
-            },
-            || {
-                provide_history_context(Rc::new(WebHistory::default()));
-            },
-        );
-    }
+    init_document_with(
+        || {
+            provide_context(Rc::new(WebDocument) as Rc<dyn Document>);
+        },
+        || {
+            #[cfg(feature = "history")]
+            dioxus_history::provide_history_context(Rc::new(WebHistory::default()));
+        },
+    );
 }
 
 #[cfg(feature = "hydrate")]
 pub fn init_fullstack_document() {
-    use dioxus_fullstack_core::{
-        document::FullstackWebDocument, history::provide_fullstack_history_context,
-    };
+    use dioxus_fullstack_core::document::FullstackWebDocument;
 
     init_document_with(
         || {
             provide_context(Rc::new(FullstackWebDocument::from(WebDocument)) as Rc<dyn Document>);
         },
-        || provide_fullstack_history_context(WebHistory::default()),
+        || dioxus_fullstack_core::history::provide_fullstack_history_context(WebHistory::default()),
     );
 }
 

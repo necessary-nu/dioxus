@@ -19,11 +19,11 @@ pub use dioxus_html::web::{WebDataTransfer, WebEventExt, WebFileData, WebFileExt
 
 #[cfg(feature = "document")]
 mod document;
-#[cfg(feature = "document")]
+#[cfg(feature = "history")]
 mod history;
 #[cfg(feature = "document")]
 pub use document::WebDocument;
-#[cfg(feature = "document")]
+#[cfg(feature = "history")]
 pub use history::{HashHistory, WebHistory};
 
 #[cfg(all(feature = "devtools", debug_assertions))]

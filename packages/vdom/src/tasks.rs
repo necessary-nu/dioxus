@@ -284,10 +284,12 @@ impl Runtime {
 
             if poll_result.is_ready() {
                 // Remove it from the scope so we dont try to double drop it when the scope dropes
-                self.get_state(task.scope)
-                    .spawned_tasks
-                    .borrow_mut()
-                    .remove(&id);
+                let scope = self.get_state(task.scope);
+                let mut spawned = scope.spawned_tasks.borrow_mut();
+                if let Some(index) = spawned.iter().position(|spawned| *spawned == id) {
+                    spawned.swap_remove(index);
+                }
+                drop(spawned);
 
                 self.remove_task(id);
             }

@@ -4,7 +4,6 @@ use crate::{
     render_driver::RenderDriver,
 };
 use generational_box::{AnyStorage, Owner};
-use rustc_hash::FxHashSet;
 use std::{
     any::Any,
     cell::{Cell, RefCell},
@@ -68,7 +67,9 @@ pub(crate) struct Scope {
     pub(crate) hooks: RefCell<Vec<Box<dyn Any>>>,
     pub(crate) hook_index: Cell<usize>,
     pub(crate) shared_contexts: RefCell<Vec<Box<dyn Any>>>,
-    pub(crate) spawned_tasks: RefCell<FxHashSet<Task>>,
+    /// The scope's live tasks. Task ids are unique while a task lives, and a scope holds a few
+    /// at a time, so a list does what a hash set would without its code.
+    pub(crate) spawned_tasks: RefCell<Vec<Task>>,
     pub(crate) before_render: RefCell<Vec<Box<dyn FnMut()>>>,
     pub(crate) after_render: RefCell<Vec<Box<dyn FnMut()>>>,
 
@@ -110,7 +111,7 @@ impl Scope {
             render_count: Cell::new(0),
             root_mount: Cell::new(None),
             shared_contexts: RefCell::new(vec![]),
-            spawned_tasks: RefCell::new(FxHashSet::default()),
+            spawned_tasks: RefCell::new(Vec::new()),
             hooks: RefCell::new(vec![]),
             hook_index: Cell::new(0),
             before_render: RefCell::new(vec![]),
@@ -360,14 +361,14 @@ impl Scope {
     /// ```
     pub(crate) fn spawn_isomorphic(&self, fut: impl Future<Output = ()> + 'static) -> Task {
         let id = Runtime::with(|rt| rt.spawn_isomorphic(self.id, fut));
-        self.spawned_tasks.borrow_mut().insert(id);
+        self.spawned_tasks.borrow_mut().push(id);
         id
     }
 
     /// Spawns the future and returns the [`Task`]
     pub(crate) fn spawn(&self, fut: impl Future<Output = ()> + 'static) -> Task {
         let id = Runtime::with(|rt| rt.spawn(self.id, fut));
-        self.spawned_tasks.borrow_mut().insert(id);
+        self.spawned_tasks.borrow_mut().push(id);
         id
     }
 

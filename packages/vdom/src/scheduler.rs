@@ -82,6 +82,8 @@
 use crate::ScopeId;
 use crate::Task;
 use crate::VirtualDom;
+use std::cmp::Reverse;
+use std::collections::BinaryHeap;
 use std::hash::Hash;
 
 #[derive(Debug, Clone, Copy, Eq)]
@@ -117,6 +119,97 @@ impl Ord for ScopeOrder {
 impl Hash for ScopeOrder {
     fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
         self.id.hash(state);
+    }
+}
+
+/// Scopes in scheduling order, without duplicates: the dirty scope, task and effect queues.
+///
+/// A binary heap rather than a `BTreeSet`, which costs about 6 KB of wasm, with the same O(log n)
+/// operations. `queued` holds each queued scope's height plus one, indexed by scope id, so removal
+/// only clears that slot and the heap skips entries that no longer match it when they surface.
+#[derive(Default)]
+pub(crate) struct ScopeQueue {
+    heap: BinaryHeap<Reverse<ScopeOrder>>,
+    queued: Vec<u32>,
+    len: usize,
+}
+
+impl ScopeQueue {
+    fn is_queued(&self, order: &ScopeOrder) -> bool {
+        self.queued.get(order.id.index()) == Some(&(order.height + 1))
+    }
+
+    /// Add a scope, returning false if it was already queued.
+    pub(crate) fn insert(&mut self, order: ScopeOrder) -> bool {
+        let index = order.id.index();
+        if index >= self.queued.len() {
+            self.queued.resize(index + 1, 0);
+        }
+        if self.queued[index] == order.height + 1 {
+            return false;
+        }
+        if self.queued[index] == 0 {
+            self.len += 1;
+        }
+        self.queued[index] = order.height + 1;
+        self.heap.push(Reverse(order));
+        true
+    }
+
+    /// Remove a scope, returning false if it was not queued.
+    pub(crate) fn remove(&mut self, order: &ScopeOrder) -> bool {
+        self.take(order).is_some()
+    }
+
+    pub(crate) fn take(&mut self, order: &ScopeOrder) -> Option<ScopeOrder> {
+        if !self.is_queued(order) {
+            return None;
+        }
+        self.queued[order.id.index()] = 0;
+        self.len -= 1;
+        Some(*order)
+    }
+
+    /// The first queued scope. Takes `&mut self` to drop removed entries from the top of the heap.
+    pub(crate) fn first(&mut self) -> Option<&ScopeOrder> {
+        while let Some(Reverse(top)) = self.heap.peek() {
+            if self.is_queued(top) {
+                break;
+            }
+            self.heap.pop();
+        }
+        self.heap.peek().map(|Reverse(top)| top)
+    }
+
+    pub(crate) fn pop_first(&mut self) -> Option<ScopeOrder> {
+        while let Some(Reverse(top)) = self.heap.pop() {
+            if self.take(&top).is_some() {
+                return Some(top);
+            }
+        }
+        None
+    }
+
+    /// The first queued scope that matches `predicate`.
+    pub(crate) fn first_where(
+        &self,
+        mut predicate: impl FnMut(&ScopeOrder) -> bool,
+    ) -> Option<ScopeOrder> {
+        self.heap
+            .iter()
+            .map(|Reverse(order)| *order)
+            .filter(|order| self.is_queued(order) && predicate(order))
+            .min()
+    }
+
+    pub(crate) fn is_empty(&self) -> bool {
+        self.len == 0
+    }
+
+    pub(crate) fn clear(&mut self) {
+        self.heap.clear();
+        self.queued.clear();
+        self.len = 0;
     }
 }
 
@@ -158,9 +251,7 @@ impl VirtualDom {
     pub(crate) fn pop_dirty_descendant_scope(&mut self, ancestor: ScopeId) -> Option<ScopeOrder> {
         let order = self
             .dirty_scopes
-            .iter()
-            .find(|order| self.runtime.is_descendant_of(order.id, ancestor))
-            .copied()?;
+            .first_where(|order| self.runtime.is_descendant_of(order.id, ancestor))?;
         self.dirty_scopes.take(&order)
     }
 
@@ -207,7 +298,7 @@ impl VirtualDom {
             assert!(self.scopes.contains(scope.id.index()));
         }
 
-        let dirty_task = self.runtime.dirty_tasks.borrow().first().copied();
+        let dirty_task = self.runtime.dirty_tasks.borrow_mut().first().copied();
 
         match (dirty_scope, dirty_task) {
             (Some(scope), Some(task)) => match scope.cmp(&task) {
@@ -233,4 +324,74 @@ impl VirtualDom {
 pub(crate) enum Work {
     RerunScope(ScopeOrder),
     PollTask(Task),
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn order(height: u32, id: usize) -> ScopeOrder {
+        ScopeOrder::new(height, ScopeId::new(id))
+    }
+
+    fn drain(queue: &mut ScopeQueue) -> Vec<(u32, usize)> {
+        std::iter::from_fn(|| queue.pop_first())
+            .map(|order| (order.height, order.id.index()))
+            .collect()
+    }
+
+    #[test]
+    fn pops_by_height_then_id_without_duplicates() {
+        let mut queue = ScopeQueue::default();
+        for (height, id) in [(3, 9), (1, 4), (3, 2), (2, 7), (1, 4), (1, 1)] {
+            queue.insert(order(height, id));
+        }
+        assert!(!queue.insert(order(3, 9)));
+        assert_eq!(queue.first().copied(), Some(order(1, 1)));
+        assert_eq!(drain(&mut queue), [(1, 1), (1, 4), (2, 7), (3, 2), (3, 9)]);
+        assert!(queue.is_empty());
+    }
+
+    #[test]
+    fn removed_scopes_are_skipped_and_can_return() {
+        let mut queue = ScopeQueue::default();
+        queue.insert(order(1, 1));
+        queue.insert(order(2, 2));
+        queue.insert(order(3, 3));
+        assert!(queue.remove(&order(1, 1)));
+        assert!(!queue.remove(&order(1, 1)));
+        assert_eq!(queue.take(&order(3, 3)), Some(order(3, 3)));
+        assert_eq!(queue.first().copied(), Some(order(2, 2)));
+
+        // Removed and queued again: one entry, at its place in the order.
+        assert!(queue.insert(order(1, 1)));
+        assert!(queue.remove(&order(1, 1)));
+        assert!(queue.insert(order(1, 1)));
+        assert_eq!(drain(&mut queue), [(1, 1), (2, 2)]);
+    }
+
+    #[test]
+    fn reused_ids_take_their_new_height() {
+        let mut queue = ScopeQueue::default();
+        queue.insert(order(1, 5));
+        queue.insert(order(2, 6));
+        // Scope 5 was dropped without being dequeued, and its id reused deeper in the tree.
+        queue.insert(order(4, 5));
+        assert!(!queue.remove(&order(1, 5)));
+        assert_eq!(drain(&mut queue), [(2, 6), (4, 5)]);
+    }
+
+    #[test]
+    fn first_where_finds_the_earliest_match() {
+        let mut queue = ScopeQueue::default();
+        for (height, id) in [(1, 1), (2, 2), (2, 3), (3, 4)] {
+            queue.insert(order(height, id));
+        }
+        queue.remove(&order(2, 2));
+        let odd = queue.first_where(|order| order.id.index() % 2 == 1);
+        assert_eq!(odd, Some(order(1, 1)));
+        let deep = queue.first_where(|order| order.height > 1);
+        assert_eq!(deep, Some(order(2, 3)));
+        assert_eq!(queue.first_where(|order| order.height > 9), None);
+    }
 }

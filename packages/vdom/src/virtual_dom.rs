@@ -5,6 +5,7 @@
 use crate::innerlude::{VProps, Work};
 use crate::properties::RootProps;
 use crate::root_wrapper::RootScopeWrapper;
+use crate::scheduler::ScopeQueue;
 use crate::{
     ComponentFunction, Element, Mutations, NoOpMutations,
     arena::ElementId,
@@ -16,7 +17,6 @@ use crate::{
 use crate::{Task, VComponent};
 use futures_util::StreamExt;
 use slab::Slab;
-use std::collections::BTreeSet;
 use std::{any::Any, rc::Rc};
 use tracing::instrument;
 
@@ -206,7 +206,7 @@ use tracing::instrument;
 pub struct VirtualDom {
     pub(crate) scopes: Slab<ScopeState>,
 
-    pub(crate) dirty_scopes: BTreeSet<ScopeOrder>,
+    pub(crate) dirty_scopes: ScopeQueue,
 
     pub(crate) runtime: Rc<Runtime>,
 

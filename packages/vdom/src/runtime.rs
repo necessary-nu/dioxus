@@ -1,6 +1,6 @@
 use crate::SuspenseContext;
 use crate::mount::Mount;
-use crate::scheduler::ScopeOrder;
+use crate::scheduler::{ScopeOrder, ScopeQueue};
 use crate::scope_context::SuspenseLocation;
 use crate::{AttributeValue, ElementId, Event, RenderTargetId, VNode, innerlude::MountId};
 use crate::{CapturedError, arena::RenderTargetState};
@@ -14,7 +14,6 @@ use generational_box::{AnyStorage, Owner, SyncStorage, UnsyncStorage};
 use slab::Slab;
 use slotmap::DefaultKey;
 use std::any::Any;
-use std::collections::BTreeSet;
 use std::{
     cell::{Cell, Ref, RefCell},
     rc::Rc,
@@ -54,11 +53,9 @@ pub struct Runtime {
     pub(crate) sender: futures_channel::mpsc::UnboundedSender<SchedulerMsg>,
 
     // Scopes with effects to run after the next render, and scopes with tasks waiting to be
-    // polled. The work itself is queued on each `Scope`: keeping these as `BTreeSet<ScopeOrder>`,
-    // the same type as `VirtualDom::dirty_scopes`, compiles one B-tree instead of three (~10 KB
-    // of wasm).
-    pub(crate) pending_effects: RefCell<BTreeSet<ScopeOrder>>,
-    pub(crate) dirty_tasks: RefCell<BTreeSet<ScopeOrder>>,
+    // polled. The work itself is queued on each `Scope`.
+    pub(crate) pending_effects: RefCell<ScopeQueue>,
+    pub(crate) dirty_tasks: RefCell<ScopeQueue>,
 
     // The renderer targets and their element id arenas.
     pub(crate) render_targets: RefCell<Slab<RenderTargetState>>,

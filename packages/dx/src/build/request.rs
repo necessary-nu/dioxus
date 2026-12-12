@@ -813,6 +813,18 @@ impl BuildRequest {
             );
         }
 
+        // Source paths end up in the binary through panic and caller locations. Release web builds
+        // map them to short relative forms, so they stop carrying the builder's directories.
+        if bundle == BundleFormat::Web
+            && release
+            && !rustflags
+                .flags
+                .iter()
+                .any(|flag| flag.starts_with("--remap-path-prefix"))
+        {
+            rustflags.flags.extend(remap_path_prefixes(&workspace));
+        }
+
         // Make sure we set the sysroot for ios builds in the event the user doesn't have it set
         if matches!(bundle, BundleFormat::Ios)
             && matches!(
@@ -3330,3 +3342,41 @@ mod tests {
     }
 }
 
+/// `--remap-path-prefix` flags for the paths a build embeds: the home directory, Cargo's registry
+/// and git checkouts, the standard library's source, and the workspace. rustc applies the last
+/// matching flag, so the more specific mappings come later. Paths containing whitespace are left
+/// alone, since dx passes rustflags space-separated.
+fn remap_path_prefixes(workspace: &Workspace) -> Vec<String> {
+    let home = dirs::home_dir();
+    let cargo_home = std::env::var_os("CARGO_HOME")
+        .map(PathBuf::from)
+        .or_else(|| home.as_ref().map(|home| home.join(".cargo")));
+    let with_separator = |path: PathBuf| format!("{}{}", path.display(), std::path::MAIN_SEPARATOR);
+
+    let mut mappings = Vec::new();
+    if let Some(home) = &home {
+        mappings.push((home.display().to_string(), "~"));
+    }
+    if let Some(cargo_home) = &cargo_home {
+        mappings.push((with_separator(cargo_home.join("registry").join("src")), ""));
+        mappings.push((with_separator(cargo_home.join("git").join("checkouts")), ""));
+    }
+    mappings.push((
+        workspace
+            .sysroot
+            .join("lib")
+            .join("rustlib")
+            .join("src")
+            .join("rust")
+            .display()
+            .to_string(),
+        "/rustc",
+    ));
+    mappings.push((with_separator(workspace.workspace_root()), ""));
+
+    mappings
+        .into_iter()
+        .filter(|(from, _)| !from.chars().any(char::is_whitespace))
+        .map(|(from, to)| format!("--remap-path-prefix={from}={to}"))
+        .collect()
+}

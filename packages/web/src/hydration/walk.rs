@@ -31,12 +31,7 @@ impl WebsysDom {
         scope: &'a ScopeState,
         dom: &'a VirtualDom,
         cursor: &mut HydrationCursor,
-        collect_suspense: bool,
     ) -> Result<(), RehydrationError> {
-        if collect_suspense {
-            self.collect_suspense_only(scope, dom);
-        }
-
         let root = scope.try_mounted_root_node().ok_or(VNodeNotInitialized)?;
         let mut state = LevelState::default();
         self.emit_vnode_roots_at_level(root, dom, cursor, &mut state)?;

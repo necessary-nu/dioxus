@@ -82,7 +82,7 @@ fullstack = [
   "dioxus-config-macro/fullstack",
   "dep:serde",
   "dioxus-web?/document",
-  "dioxus-web?/hydrate",
+  "dioxus-web?/fullstack",
   "dioxus-server?/document",
   "dioxus-web?/devtools",
   "dioxus-web?/mounted",

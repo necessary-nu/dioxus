@@ -88,9 +88,12 @@ features = [
 
 [features]
 default = ["mounted", "devtools", "document", "history"]
-# Hydration needs the history provider even without a router: the server always reserves a
-# hydration entry for the initial route, and the client has to read it to stay in step.
-hydrate = ["web-sys/Comment", "dep:serde", "dep:dioxus-fullstack-core", "history"]
+# Adopt the DOM a server rendered instead of recreating it.
+hydrate = ["web-sys/Comment"]
+# Restore Dioxus fullstack's server data while hydrating, and hydrate suspense boundaries the server
+# streams in later. This needs the history provider even without a router: the server always
+# reserves a hydration entry for the initial route, and the client has to read it to stay in step.
+fullstack = ["hydrate", "dep:serde", "dep:dioxus-fullstack-core", "history"]
 mounted = [
     "web-sys/Element",
     "web-sys/Element",
@@ -119,7 +122,7 @@ dioxus = { path = "../dioxus", default-features = true }
 wasm-bindgen-test = { workspace = true }
 dioxus-ssr = { path = "../ssr", default-features = false }
 gloo-dialogs = { workspace = true }
-dioxus-web = { path = ".", features = ["hydrate"] }
+dioxus-web = { path = ".", features = ["fullstack"] }
 
 [package.metadata.docs.rs]
 cargo-args = ["-Zunstable-options", "-Zrustdoc-scrape-examples"]

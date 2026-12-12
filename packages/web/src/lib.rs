@@ -8,7 +8,7 @@ pub use crate::cfg::Config;
 use crate::hydration::SuspenseMessage;
 use dioxus_vdom::{ScopeId, VirtualDom};
 use dom::WebsysDom;
-#[cfg(any(feature = "hydrate", all(feature = "devtools", debug_assertions)))]
+#[cfg(any(feature = "fullstack", all(feature = "devtools", debug_assertions)))]
 use futures_util::StreamExt;
 use futures_util::{FutureExt, pin_mut, select};
 
@@ -72,7 +72,7 @@ pub(crate) async fn run_for_page(virtual_dom: &'static mut VirtualDom, web_confi
     let websys_dom: &'static mut WebsysDom =
         Box::leak(Box::new(WebsysDom::new(web_config, runtime)));
 
-    #[cfg(feature = "hydrate")]
+    #[cfg(feature = "fullstack")]
     let mut hydration_receiver: Option<
         futures_channel::mpsc::UnboundedReceiver<SuspenseMessage>,
     > = None;
@@ -97,7 +97,7 @@ pub(crate) async fn run_for_page(virtual_dom: &'static mut VirtualDom, web_confi
             }
         }
 
-        #[cfg(feature = "hydrate")]
+        #[cfg(feature = "fullstack")]
         {
             use dioxus_fullstack_core::HydrationContext;
 
@@ -138,14 +138,24 @@ pub(crate) async fn run_for_page(virtual_dom: &'static mut VirtualDom, web_confi
                 virtual_dom.rebuild_in_place();
             });
 
-            let rx = websys_dom.rehydrate(virtual_dom).unwrap();
-            hydration_receiver = Some(rx);
+            websys_dom.rehydrate(virtual_dom).unwrap();
+            hydration_receiver = Some(websys_dom.streamed_suspense());
 
             #[cfg(feature = "mounted")]
             {
                 // Flush any mounted events that were queued up while hydrating
                 websys_dom.flush_queued_mounted_events();
             }
+        }
+        // Without fullstack there is no server data to restore and nothing streams in later:
+        // build the vdom over the server-rendered DOM and adopt it.
+        #[cfg(all(feature = "hydrate", not(feature = "fullstack")))]
+        {
+            virtual_dom.rebuild_in_place();
+            websys_dom.rehydrate(virtual_dom).unwrap();
+
+            #[cfg(feature = "mounted")]
+            websys_dom.flush_queued_mounted_events();
         }
         #[cfg(not(feature = "hydrate"))]
         {
@@ -169,14 +179,14 @@ pub(crate) async fn run_for_page(virtual_dom: &'static mut VirtualDom, web_confi
             let work = virtual_dom.wait_for_work().fuse();
             pin_mut!(work);
 
-            #[cfg(feature = "hydrate")]
+            #[cfg(feature = "fullstack")]
             let mut hydration_receiver_iter = futures_util::stream::iter(&mut hydration_receiver)
                 .fuse()
                 .flatten();
-            #[cfg(feature = "hydrate")]
+            #[cfg(feature = "fullstack")]
             let mut rx_hydration = hydration_receiver_iter.select_next_some();
-            // Without hydration nothing streams in, so the branch below never fires.
-            #[cfg(not(feature = "hydrate"))]
+            // Only a fullstack server streams suspense in, so elsewhere the branch below never fires.
+            #[cfg(not(feature = "fullstack"))]
             let mut rx_hydration = futures_util::future::pending::<SuspenseMessage>();
 
             #[cfg(all(feature = "devtools", debug_assertions))]
@@ -192,7 +202,7 @@ pub(crate) async fn run_for_page(virtual_dom: &'static mut VirtualDom, web_confi
                     },
                     hydration_data = rx_hydration => {
                         template = None;
-                        #[cfg(feature = "hydrate")]
+                        #[cfg(feature = "fullstack")]
                         {
                             hydration_work = Some(hydration_data);
                         }
@@ -206,7 +216,7 @@ pub(crate) async fn run_for_page(virtual_dom: &'static mut VirtualDom, web_confi
                 select! {
                     _ = work => {},
                     hyd = rx_hydration => {
-                        #[cfg(feature = "hydrate")]
+                        #[cfg(feature = "fullstack")]
                         {
                             hydration_work = Some(hyd);
                         }
@@ -235,7 +245,7 @@ pub(crate) async fn run_for_page(virtual_dom: &'static mut VirtualDom, web_confi
             }
         }
 
-        #[cfg(feature = "hydrate")]
+        #[cfg(feature = "fullstack")]
         if let Some(hydration_data) = hydration_work {
             websys_dom.rehydrate_streaming(hydration_data, virtual_dom);
         }

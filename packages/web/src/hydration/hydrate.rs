@@ -4,20 +4,25 @@
 //! 3. Register a callback for dx_hydrate(id, data) that takes some new data, reruns the suspense boundary with that new data and then rehydrates the node
 
 use crate::dom::WebsysDom;
-use dioxus_fullstack_core::HydrationContext;
-use dioxus_vdom::{ScopeState, SuspenseBoundaryProps, VirtualDom};
-use futures_channel::mpsc::UnboundedReceiver;
+use dioxus_vdom::{ScopeState, VirtualDom};
 use wasm_bindgen::JsCast;
 
 use super::cursor::HydrationCursor;
 
-use super::SuspenseMessage;
-use super::suspense::path_to_resolved_suspense_id;
+#[cfg(feature = "fullstack")]
+use super::{SuspenseMessage, suspense::path_to_resolved_suspense_id};
+#[cfg(feature = "fullstack")]
+use dioxus_fullstack_core::HydrationContext;
+#[cfg(feature = "fullstack")]
+use dioxus_vdom::SuspenseBoundaryProps;
+#[cfg(feature = "fullstack")]
+use futures_channel::mpsc::UnboundedReceiver;
 
 fn children_array(parent: &web_sys::Node) -> js_sys::Array {
     js_sys::Array::from(parent.child_nodes().unchecked_ref())
 }
 
+#[cfg(feature = "fullstack")]
 fn node_array(node: &web_sys::Node) -> js_sys::Array {
     let array = js_sys::Array::new();
     array.push(node.unchecked_ref());
@@ -29,8 +34,10 @@ pub(crate) enum RehydrationError {
     /// The client tried to rehydrate a vnode before the dom was built
     VNodeNotInitialized,
     /// The client tried to rehydrate a suspense boundary that was not mounted on the server
+    #[cfg(feature = "fullstack")]
     SuspenseHydrationIdNotFound,
     /// The client tried to rehydrate a dom id that was not found on the server
+    #[cfg(feature = "fullstack")]
     ElementNotFound,
     /// The server-rendered DOM did not match the shape the client expected
     /// while walking the VDOM (e.g. a tag, text node, or split offset mismatch).
@@ -38,12 +45,14 @@ pub(crate) enum RehydrationError {
 }
 
 impl WebsysDom {
+    #[cfg(feature = "fullstack")]
     pub fn rehydrate_streaming(&mut self, message: SuspenseMessage, dom: &mut VirtualDom) {
         if let Err(err) = self.rehydrate_streaming_inner(message, dom) {
             tracing::error!("Rehydration failed. {:?}", err);
         }
     }
 
+    #[cfg(feature = "fullstack")]
     fn rehydrate_streaming_inner(
         &mut self,
         message: SuspenseMessage,
@@ -142,7 +151,9 @@ impl WebsysDom {
             .as_ref()
             .map(node_array)
             .unwrap_or(children);
-        self.start_hydration_at_scope(root_scope, dom, roots, false, true)?;
+        // Suspense boundaries nested in the streamed subtree take the next ids on this path.
+        self.collect_suspense_only(root_scope, dom);
+        self.start_hydration_at_scope(root_scope, dom, roots, false)?;
 
         Ok(())
     }
@@ -153,7 +164,6 @@ impl WebsysDom {
         dom: &VirtualDom,
         under: js_sys::Array,
         filter_scripts: bool,
-        collect_suspense: bool,
     ) -> Result<(), RehydrationError> {
         // Park on the first server-rendered root; subsequent roots are stepped
         // via `advance(1)` as the VDOM walker descends siblings. When SSR emitted
@@ -164,13 +174,24 @@ impl WebsysDom {
                 Some(cursor) => cursor,
                 None => HydrationCursor::in_parent(self.interpreter.base(), self.root.clone()),
             };
-        self.emit_scope(scope, dom, &mut cursor, collect_suspense)
+        self.emit_scope(scope, dom, &mut cursor)
     }
 
-    pub fn rehydrate(
-        &mut self,
-        vdom: &mut VirtualDom,
-    ) -> Result<UnboundedReceiver<SuspenseMessage>, RehydrationError> {
+    /// Bind the server-rendered DOM under the root to the virtual dom, which must already be built
+    /// with `rebuild_in_place`.
+    pub fn rehydrate(&mut self, vdom: &mut VirtualDom) -> Result<(), RehydrationError> {
+        // EnterRoot(i) parks the cursor on under[i], so pass the mount
+        // children. The JS cursor filters dx-injected hydration scripts before
+        // exposing the root list.
+        #[cfg(feature = "fullstack")]
+        self.collect_initial_suspense(vdom.base_scope(), vdom);
+        let roots = children_array(&self.root);
+        self.start_hydration_at_scope(vdom.base_scope(), vdom, roots, true)
+    }
+
+    /// Receive the suspense boundaries a fullstack server streams in after the initial page.
+    #[cfg(feature = "fullstack")]
+    pub fn streamed_suspense(&self) -> UnboundedReceiver<SuspenseMessage> {
         let (mut tx, rx) = futures_channel::mpsc::unbounded();
         // A single registration path for both build profiles. The JS side always
         // invokes the callback with four arguments; in release the trailing
@@ -193,17 +214,8 @@ impl WebsysDom {
             });
         };
         let closure = wasm_bindgen::closure::Closure::new(closure);
-
-        // EnterRoot(i) parks the cursor on under[i], so pass the mount
-        // children. The JS cursor filters dx-injected hydration scripts before
-        // exposing the root list.
-        self.collect_initial_suspense(vdom.base_scope(), vdom);
-        let roots = children_array(&self.root);
-        self.start_hydration_at_scope(vdom.base_scope(), vdom, roots, true, false)?;
-
         dioxus_interpreter_js::minimal_bindings::register_rehydrate_chunk_for_streaming(&closure);
         closure.forget();
-
-        Ok(rx)
+        rx
     }
 }

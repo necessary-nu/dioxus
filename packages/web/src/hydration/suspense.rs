@@ -83,11 +83,8 @@ impl WebsysDom {
         self.collect_suspense(scope, dom, false);
     }
 
-    /// Walk a scope's rendered VDOM, recording any nested suspense boundaries
-    /// in `suspense_hydration_ids`. Used by the empty-chunk hydration path
-    /// where no real DOM exists to drive the full walker, but nested
-    /// streaming-suspense scopes still need their discovery-order ids
-    /// registered so subsequent chunks can resolve them.
+    /// Record the suspense boundaries nested in a boundary the server just streamed in, including
+    /// the branches it retains while suspended, so the chunks that resolve them later can be found.
     pub(super) fn collect_suspense_only(&mut self, scope: &ScopeState, dom: &VirtualDom) {
         self.collect_suspense(scope, dom, true);
     }

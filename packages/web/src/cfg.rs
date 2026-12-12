@@ -37,12 +37,10 @@ impl Config {
     }
 
     #[cfg(feature = "hydrate")]
-    /// Enable SSR hydration
+    /// Adopt the DOM a server rendered under the root element instead of recreating it.
     ///
-    /// This enables Dioxus to pick up work from a pre-rendered HTML file. Hydration will completely skip over any async
-    /// work and suspended nodes.
-    ///
-    /// Dioxus will load up all the elements with the `dio_el` data attribute into memory when the page is loaded.
+    /// The `hydrate` feature only binds that DOM; restoring the server's data and hydrating the
+    /// suspense boundaries it streams in later also needs the `fullstack` feature.
     pub fn hydrate(mut self, f: bool) -> Self {
         self.hydrate = f;
         self

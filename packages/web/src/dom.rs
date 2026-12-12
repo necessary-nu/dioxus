@@ -33,7 +33,7 @@ pub struct WebsysDom {
     #[cfg(feature = "mounted")]
     pub(crate) current_writing_id: ElementId,
 
-    #[cfg(feature = "hydrate")]
+    #[cfg(feature = "fullstack")]
     pub(crate) suspense_hydration_ids: crate::hydration::SuspenseHydrationIds,
 }
 
@@ -113,7 +113,7 @@ impl WebsysDom {
             queued_mounted_events: Default::default(),
             #[cfg(feature = "mounted")]
             current_writing_id: ElementId::from_raw(0),
-            #[cfg(feature = "hydrate")]
+            #[cfg(feature = "fullstack")]
             suspense_hydration_ids: Default::default(),
         }
     }

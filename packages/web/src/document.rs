@@ -26,8 +26,8 @@ fn init_document_with(document: impl FnOnce(), history: impl FnOnce()) {
 
 /// Provides the Document through [`dioxus_vdom::provide_context`].
 pub fn init_document() {
-    // If hydrate is enabled, we add the FullstackWebDocument with the initial hydration data
-    #[cfg(not(feature = "hydrate"))]
+    // Fullstack apps add the FullstackWebDocument with the initial hydration data instead
+    #[cfg(not(feature = "fullstack"))]
     init_document_with(
         || {
             provide_context(Rc::new(WebDocument) as Rc<dyn Document>);
@@ -39,7 +39,7 @@ pub fn init_document() {
     );
 }
 
-#[cfg(feature = "hydrate")]
+#[cfg(feature = "fullstack")]
 pub fn init_fullstack_document() {
     use dioxus_fullstack_core::document::FullstackWebDocument;
 

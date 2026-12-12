@@ -3180,12 +3180,22 @@ impl BuildRequest {
             // Add the profile definition first.
             args.push(format!(r#"profile.{profile}.inherits="{inherits}""#));
 
-            // The default dioxus experience is to lightly optimize the web build, both in debug and release
-            // Note that typically in release builds, you would strip debuginfo, but we actually choose to do
-            // that with wasm-opt tooling instead.
+            // Release web builds are downloaded by every visitor, so they default to the smallest
+            // output: size optimization, fat LTO and one codegen unit. Anything the app's
+            // `[profile.release]` sets itself is kept. Debuginfo is stripped by wasm-opt instead.
             if matches!(self.bundle, BundleFormat::Web) {
                 if self.release {
-                    args.push(format!(r#"profile.{profile}.opt-level="s""#));
+                    let release = self.workspace.cargo_toml.profile.release.as_ref();
+                    if release.is_none_or(|release| release.opt_level.is_none()) {
+                        args.push(format!(r#"profile.{profile}.opt-level="z""#));
+                    }
+                    // wasm-split sets its own LTO below.
+                    if !self.wasm_split && release.is_none_or(|release| release.lto.is_none()) {
+                        args.push(format!(r#"profile.{profile}.lto="fat""#));
+                    }
+                    if release.is_none_or(|release| release.codegen_units.is_none()) {
+                        args.push(format!(r#"profile.{profile}.codegen-units=1"#));
+                    }
                 }
 
                 if self.wasm_split {
@@ -3319,3 +3329,4 @@ mod tests {
         );
     }
 }
+

@@ -8,7 +8,9 @@ pub use crate::cfg::Config;
 use crate::hydration::SuspenseMessage;
 use dioxus_vdom::{ScopeId, VirtualDom};
 use dom::WebsysDom;
-use futures_util::{FutureExt, StreamExt, pin_mut, select};
+#[cfg(any(feature = "hydrate", all(feature = "devtools", debug_assertions)))]
+use futures_util::StreamExt;
+use futures_util::{FutureExt, pin_mut, select};
 
 mod cfg;
 mod dom;
@@ -70,8 +72,10 @@ pub(crate) async fn run_for_page(virtual_dom: &'static mut VirtualDom, web_confi
     let websys_dom: &'static mut WebsysDom =
         Box::leak(Box::new(WebsysDom::new(web_config, runtime)));
 
-    let mut hydration_receiver: Option<futures_channel::mpsc::UnboundedReceiver<SuspenseMessage>> =
-        None;
+    #[cfg(feature = "hydrate")]
+    let mut hydration_receiver: Option<
+        futures_channel::mpsc::UnboundedReceiver<SuspenseMessage>,
+    > = None;
 
     if should_hydrate {
         // If we are hydrating, then the hotreload message might actually have a patch for us to apply.
@@ -165,10 +169,15 @@ pub(crate) async fn run_for_page(virtual_dom: &'static mut VirtualDom, web_confi
             let work = virtual_dom.wait_for_work().fuse();
             pin_mut!(work);
 
+            #[cfg(feature = "hydrate")]
             let mut hydration_receiver_iter = futures_util::stream::iter(&mut hydration_receiver)
                 .fuse()
                 .flatten();
+            #[cfg(feature = "hydrate")]
             let mut rx_hydration = hydration_receiver_iter.select_next_some();
+            // Without hydration nothing streams in, so the branch below never fires.
+            #[cfg(not(feature = "hydrate"))]
+            let mut rx_hydration = futures_util::future::pending::<SuspenseMessage>();
 
             #[cfg(all(feature = "devtools", debug_assertions))]
             #[allow(unused)]

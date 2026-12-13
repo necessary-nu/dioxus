@@ -13,7 +13,7 @@ use wasm_bindgen::JsCast as _;
 /// dioxus_web::launch(App, Config::new().hydrate(true).root_name("myroot"))
 /// ```
 pub struct Config {
-    pub(crate) hydrate: bool,
+    pub(crate) hydrate: Option<bool>,
     #[allow(dead_code)]
     pub(crate) panic_hook: bool,
     pub(crate) root: ConfigRoot,
@@ -36,14 +36,21 @@ impl Config {
         Self::default()
     }
 
-    #[cfg(feature = "hydrate")]
     /// Adopt the DOM a server rendered under the root element instead of recreating it.
+    ///
+    /// When the `hydrate` feature is enabled, hydration defaults to on; call `.hydrate(false)`
+    /// to render fresh on the client instead (for example when another crate in the workspace
+    /// enables `dioxus-web/hydrate`).
     ///
     /// The `hydrate` feature only binds that DOM; restoring the server's data and hydrating the
     /// suspense boundaries it streams in later also needs the `fullstack` feature.
     pub fn hydrate(mut self, f: bool) -> Self {
-        self.hydrate = f;
+        self.hydrate = Some(f);
         self
+    }
+
+    pub(crate) fn should_hydrate(&self) -> bool {
+        self.hydrate.unwrap_or(cfg!(feature = "hydrate"))
     }
 
     /// Set the name of the element that Dioxus will use as the root.
@@ -92,11 +99,26 @@ impl Config {
 impl Default for Config {
     fn default() -> Self {
         Self {
-            hydrate: false,
+            hydrate: None,
             root: ConfigRoot::RootName("main".to_string()),
             #[cfg(feature = "document")]
             history: None,
             panic_hook: true,
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Config;
+
+    #[test]
+    fn hydrate_config_overrides_feature_default() {
+        assert_eq!(
+            Config::default().should_hydrate(),
+            cfg!(feature = "hydrate")
+        );
+        assert!(!Config::new().hydrate(false).should_hydrate());
+        assert!(Config::new().hydrate(true).should_hydrate());
     }
 }

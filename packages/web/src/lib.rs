@@ -66,8 +66,8 @@ pub(crate) async fn run_for_page(virtual_dom: &'static mut VirtualDom, web_confi
 
     let runtime = virtual_dom.runtime();
 
-    // If the hydrate feature is enabled, launch the client with hydration enabled
-    let should_hydrate = web_config.hydrate || cfg!(feature = "hydrate");
+    // Default to hydrating when the hydrate feature is enabled, unless explicitly disabled on Config.
+    let should_hydrate = web_config.should_hydrate();
 
     let websys_dom: &'static mut WebsysDom =
         Box::leak(Box::new(WebsysDom::new(web_config, runtime)));

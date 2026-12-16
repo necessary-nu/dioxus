@@ -121,6 +121,20 @@ fn separated_empty_fragment_slots() -> Element {
     }
 }
 
+fn dynamic_attr_and_child_before_static_sibling() -> Element {
+    let action = "/approve";
+
+    rsx! {
+        form {
+            action: "{action}",
+            TailComponent {
+                id: 3
+            }
+            button { "go" }
+        }
+    }
+}
+
 fn root_element(vnode: &VNode) -> dioxus_vdom::StaticElement<'_> {
     vnode
         .children()
@@ -355,4 +369,34 @@ fn no_op_rebuild_places_separated_empty_fragment_inside_static_parent() {
         "empty fragment should be inserted into its static parent, not the renderer root: {:#?}",
         mutations.edits
     );
+}
+
+// Hydration binds an element to the ids of the anchors that target it. A dynamic
+// child inserted before a static sibling is listed under its parent element, but
+// the anchor targets the sibling: it carries no attributes, is not the last
+// static node, and its static path differs from the parent's attribute anchor.
+#[test]
+fn child_before_static_sibling_anchor_targets_the_sibling() {
+    let vnode = dynamic_attr_and_child_before_static_sibling().unwrap();
+    let form = root_element(&vnode);
+    let anchors = form.dynamic_anchors().collect::<Vec<_>>();
+    let attr_anchor = anchors
+        .iter()
+        .copied()
+        .find(|anchor| anchor.attrs().len() > 0)
+        .expect("dynamic attr anchor");
+    let insert_anchor = anchors
+        .iter()
+        .copied()
+        .find(|anchor| anchor.nodes().len() > 0)
+        .expect("dynamic node anchor under the form");
+
+    assert_eq!(insert_anchor.attrs().len(), 0);
+    assert!(!insert_anchor.is_last_static_node());
+    assert!(insert_anchor.static_path() != attr_anchor.static_path());
+
+    let mut dom = VirtualDom::new(dynamic_attr_and_child_before_static_sibling);
+    let mut oracle = RendererOracle::new();
+    oracle.rebuild(&mut dom);
+    oracle.assert_matches(dynamic_attr_and_child_before_static_sibling);
 }

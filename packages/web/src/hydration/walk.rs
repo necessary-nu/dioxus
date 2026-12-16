@@ -202,6 +202,11 @@ impl WebsysDom {
             mounted_events: Vec::new(),
         };
         for anchor in element.dynamic_anchors() {
+            // An anchor for nodes inserted before a later sibling is owned by this element only
+            // as their parent: its id belongs to that sibling, which maps it as its own root id.
+            if anchor.attrs().len() == 0 && !anchor.is_last_static_node() {
+                continue;
+            }
             let anchor_id = vnode
                 .mounted_anchor_node(anchor, dom)
                 .ok_or(VNodeNotInitialized)?;
